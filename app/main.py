@@ -22,6 +22,7 @@ from .classifier import get_model
 from .importer import ORDER, import_directory, import_tables
 from .live import broker, ingest, sse_format
 from .oee import compute
+from .reports import daily_summary
 from .repository import list_shifts, load_shift
 from .timeutil import parse_ts
 
@@ -103,6 +104,13 @@ def shift_report(shift_id: str, request: Request) -> dict:
     if data is None:
         raise HTTPException(404, f"Смена {shift_id} не найдена")
     return compute(data, as_of=as_of)
+
+
+@app.get("/api/days")
+def days(request: Request, machine_id: str | None = None) -> dict:
+    """Сводка по дням: OEE, план/факт, простой по причинам; внутри — смены дня."""
+    with _lock:
+        return daily_summary(_conn(request), machine_id or None)
 
 
 class Decision(BaseModel):

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Разбор смены ТПА</title>
-  <link rel="stylesheet" href="/static/style.css?v=4">
+  <link rel="stylesheet" href="/static/style.css?v=5">
 </head>
 <body>
 <header class="topbar">
@@ -17,6 +17,7 @@
   </div>
   <nav class="tabs" role="tablist">
     <button class="tab active" data-tab="shift" role="tab">Смена</button>
+    <button class="tab" data-tab="days" role="tab">По дням</button>
     <button class="tab" data-tab="live" role="tab">Живой поток</button>
     <button class="tab" data-tab="import" role="tab">Загрузка данных</button>
   </nav>
@@ -91,6 +92,19 @@
     </details>
   </section>
 
+  <!-- ===================== ПО ДНЯМ ===================== -->
+  <section id="tab-days" class="tabpanel hidden">
+    <div class="card">
+      <div class="card-head">
+        <h2>OEE по дням</h2>
+        <label class="hint days-filter">Станок
+          <select id="daysMachine"><option value="">Все станки</option></select></label>
+      </div>
+      <div id="daysChart" class="days-chart"></div>
+    </div>
+    <div id="daysList"></div>
+  </section>
+
   <!-- ===================== ЖИВОЙ ПОТОК ===================== -->
   <section id="tab-live" class="tabpanel hidden">
     <div class="card">
@@ -159,6 +173,6 @@
   <div class="history"><div class="src-label">История решений</div><ol id="dHistory"></ol></div>
 </aside>
 
-<script src="/static/app.js?v=4"></script>
+<script src="/static/app.js?v=5"></script>
 </body>
 </html>

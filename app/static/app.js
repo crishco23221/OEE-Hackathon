@@ -39,6 +39,76 @@ function showTab(name) {
   document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
   document.querySelectorAll(".tabpanel").forEach((p) => p.classList.toggle("hidden", p.id !== "tab-" + name));
   if (name === "shift" && currentShift) loadShift(currentShift);
+  if (name === "days") loadDays();
+}
+
+/* ===================== по дням ===================== */
+const dayLabel = (d, opts) => new Date(d + "T00:00:00").toLocaleDateString("ru-RU", opts);
+
+async function loadDays() {
+  const machine = $("daysMachine").value;
+  const r = await api("/api/days" + (machine ? "?machine_id=" + encodeURIComponent(machine) : ""));
+  if ($("daysMachine").options.length === 1) {
+    $("daysMachine").innerHTML += r.machines.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join("");
+  }
+  renderDaysChart(r.days);
+  renderDayCards(r.days);
+}
+$("daysMachine").addEventListener("change", loadDays);
+
+function renderDaysChart(days) {
+  if (!days.length) { $("daysChart").innerHTML = '<span class="hint">Нет смен</span>'; return; }
+  $("daysChart").innerHTML = days.map((d) => `
+    <div class="dc-col" data-date="${d.date}" title="Перейти к ${esc(dayLabel(d.date, { day: "numeric", month: "long" }))}">
+      <span class="dc-val">${d.oee == null ? "—" : Math.round(d.oee * 100) + "%"}</span>
+      <div class="dc-bar" style="height:${(d.oee || 0) * 100}%"></div>
+      <span class="dc-date">${esc(dayLabel(d.date, { day: "numeric", month: "short" }))}</span>
+    </div>`).join("");
+  $("daysChart").querySelectorAll(".dc-col").forEach((c) =>
+    c.addEventListener("click", () => document.getElementById("day-" + c.dataset.date)?.scrollIntoView({ behavior: "smooth" })));
+}
+
+function renderDayCards(days) {
+  $("daysList").innerHTML = days.map((d) => {
+    const total = Object.values(d.downtime).reduce((a, b) => a + b, 0) || 1;
+    const stack = Object.entries(d.downtime).map(([c, m]) =>
+      `<i style="width:${(m / total) * 100}%;background:${CAT[c]?.color}" title="${esc(CAT[c]?.label)}: ${fmtMin(m)} мин"></i>`).join("");
+    const legend = Object.entries(d.downtime).map(([c, m]) =>
+      `<span>${chip(c)} <b>${fmtMin(m)} мин</b></span>`).join("");
+    const rows = d.shifts.map((s) => `
+      <tr class="row" data-id="${esc(s.shift_id)}">
+        <td><b>${esc(s.shift_id)}</b> · ${esc(s.machine_id)}<div class="hint">${esc(s.product)}, ${hhmm(s.start)}–${hhmm(s.end)}</div></td>
+        <td class="num"><b>${pct(s.oee, 0)}</b></td>
+        <td class="num hide-sm">${num(s.good)} / ${num(s.target_good)}</td>
+        <td class="num">${s.shortfall ? `<span style="color:var(--bad)">−${num(s.shortfall)}</span>` : "0"}</td>
+        <td class="num hide-sm">${fmtMin(s.stop_minutes)} мин${s.pending_stops ? ` <span class="flag">уточнить: ${s.pending_stops}</span>` : ""}</td>
+      </tr>`).join("");
+    return `
+    <div class="card day-card" id="day-${d.date}">
+      <div class="card-head">
+        <h2>${esc(dayLabel(d.date, { weekday: "long", day: "numeric", month: "long" }))}</h2>
+        <span class="hint">${d.shifts.length} ${d.shifts.length === 1 ? "смена" : "смены"}</span>
+      </div>
+      ${d.incomplete_data ? '<div class="warn">⚠ В одной из смен терялась связь со станком — данные неполные.</div>' : ""}
+      <div class="day-kpis">
+        <div><span>OEE за день</span><b>${pct(d.oee)}</b></div>
+        <div><span>План годных</span><b>${num(d.target_good)}</b></div>
+        <div><span>Факт годных</span><b>${num(d.good)}</b></div>
+        <div class="${d.shortfall ? "bad" : ""}"><span>Недовыпуск</span><b>${d.shortfall ? "−" + num(d.shortfall) : "0"}</b></div>
+        <div><span>Простой</span><b>${fmtMin(d.stop_minutes)} мин</b></div>
+      </div>
+      <div class="src-label">Простой по причинам${d.pending_stops ? ` · <span class="flag">ждут уточнения: ${d.pending_stops}</span>` : ""}</div>
+      <div class="stack">${stack}</div>
+      <div class="stack-legend">${legend}</div>
+      <table class="day-shifts">
+        <thead><tr><th>Смена</th><th class="num">OEE</th><th class="num hide-sm">Годные / план</th><th class="num">Недовыпуск</th><th class="num hide-sm">Простой</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>`;
+  }).join("");
+  $("daysList").querySelectorAll("tr.row").forEach((tr) => tr.addEventListener("click", () => {
+    currentShift = tr.dataset.id; $("shiftSelect").value = currentShift; showTab("shift"); window.scrollTo(0, 0);
+  }));
 }
 
 async function loadShiftList(selectId) {
@@ -330,6 +400,7 @@ function scheduleRefresh(shiftId) {
       if (r) renderLive(r);
     }
     if (currentShift && changed.has(currentShift) && !$("tab-shift").classList.contains("hidden")) loadShift(currentShift);
+    if (!$("tab-days").classList.contains("hidden")) loadDays();
   }, 400);
 }
 

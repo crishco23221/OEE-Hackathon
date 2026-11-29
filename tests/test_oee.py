@@ -102,3 +102,18 @@ def test_import_is_idempotent_and_keeps_decisions(client):
     r = client.get("/api/shifts/S01").json()
     assert next(s for s in r["stops"] if s["record_id"] == "S01-D0")["category"] == "other"
     assert r["output"]["cycles_count"] == 720
+
+
+def test_daily_summary(client):
+    r = client.get("/api/days").json()
+    assert [d["date"] for d in r["days"]] == ["2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05"]
+    first = r["days"][0]
+    assert {s["shift_id"] for s in first["shifts"]} == {"S01", "S02"}
+    assert first["shortfall"] == 132 + 115            # недовыпуски смен складываются
+    s01 = next(s for s in first["shifts"] if s["shift_id"] == "S01")
+    assert s01["oee"] == pytest.approx(0.76)
+    assert r["days"][-1]["incomplete_data"]            # S10 теряла связь
+
+    only = client.get("/api/days?machine_id=TPA-01").json()
+    assert all(s["machine_id"] == "TPA-01" for d in only["days"] for s in d["shifts"])
+    assert only["days"][0]["oee"] == pytest.approx(0.76)   # день из одной смены = OEE смены

@@ -166,6 +166,31 @@ table.stops { width: 100%; border-collapse: collapse; font-size: 14px; }
 .ty-state { color: var(--accent); } .ty-message { color: var(--c-breakdown); } .ty-note { color: var(--c-changeover); } .ty-quality { color: var(--c-other); }
 @keyframes flash { from { background: var(--accent-soft); } to { background: transparent; } }
 
+/* ---------- по дням ---------- */
+.days-filter { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.days-chart { display: flex; align-items: flex-end; gap: 12px; height: 190px; padding-top: 22px; position: relative; }
+.dc-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; cursor: pointer; min-width: 0; }
+.dc-bar { width: 100%; max-width: 64px; background: var(--accent); border-radius: 6px 6px 0 0; position: relative; transition: height .4s; }
+.dc-col:hover .dc-bar { filter: brightness(1.15); }
+.dc-val { font-weight: 700; font-size: 14px; margin-bottom: 4px; font-variant-numeric: tabular-nums; }
+.dc-date { font-size: 12px; color: var(--muted); margin-top: 6px; white-space: nowrap; }
+
+.day-card .card-head { justify-content: space-between; }
+.day-kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 14px; }
+.day-kpis div { background: #f7f9fa; border-radius: 10px; padding: 10px 12px; }
+.day-kpis span { display: block; font-size: 12px; color: var(--muted); }
+.day-kpis b { font-size: 20px; font-variant-numeric: tabular-nums; }
+.day-kpis .bad b { color: var(--bad); }
+.stack { display: flex; height: 12px; border-radius: 99px; overflow: hidden; background: #eef1f4; margin: 4px 0 8px; }
+.stack i { display: block; height: 100%; }
+.stack-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--muted); margin-bottom: 14px; }
+.stack-legend b { color: var(--ink); font-weight: 600; }
+table.day-shifts { width: 100%; border-collapse: collapse; font-size: 14px; }
+.day-shifts th { text-align: left; color: var(--muted); font-weight: 500; font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.day-shifts td { padding: 9px 8px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.day-shifts tr.row { cursor: pointer; } .day-shifts tr.row:hover { background: #f7f9fa; }
+.day-shifts .num { text-align: right; }
+
 .import-form { display: flex; gap: 12px; align-items: center; margin: 14px 0; flex-wrap: wrap; }
 .import-result { background: #f7f9fa; border-radius: 8px; padding: 12px; font-size: 13px; white-space: pre-wrap; min-height: 20px; }
 
@@ -205,4 +230,13 @@ table.stops { width: 100%; border-collapse: collapse; font-size: 14px; }
   .cat-buttons { grid-template-columns: 1fr; }
   .drawer { padding: 20px 16px; }
   .legend { gap: 10px; font-size: 12px; }
+  .day-kpis { grid-template-columns: 1fr 1fr; }
+  .day-kpis div:first-child { grid-column: 1 / -1; }
+  .days-chart { gap: 6px; height: 160px; }
+  .dc-val { font-size: 12px; }
+  .dc-date { font-size: 11px; }
+  .days-filter { margin-left: 0; width: 100%; }
+  .days-filter select { flex: 1; }
+  .day-shifts .hide-sm { display: none; }
+  .day-shifts td, .day-shifts th { padding: 8px 4px; }
 }
