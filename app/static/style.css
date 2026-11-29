@@ -34,6 +34,7 @@ main { max-width: 1240px; margin: 0 auto; padding: 20px 24px 60px; }
 .card-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .grid2 > .card { margin-bottom: 16px; }
+.grid2 > *, .hero > * { min-width: 0; }   /* не даём содержимому раздвигать колонки */
 
 .warn { background: var(--warn-bg); color: var(--warn-ink); border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; font-size: 14px; }
 
@@ -173,8 +174,35 @@ table.stops { width: 100%; border-collapse: collapse; font-size: 14px; }
   .oee { flex-direction: column; align-items: stretch; }
   .ring { margin: 0 auto; }
   .wf-row { grid-template-columns: 130px 1fr 60px; }
-  .topbar { padding: 10px 16px; gap: 12px; }
-  .shift-picker { margin-left: 0; }
+  .topbar { padding: 10px 16px; gap: 10px; position: static; }
+  .shift-picker { margin-left: 0; width: 100%; }
+  .shift-picker select { flex: 1; min-width: 0; width: 100%; }
   main { padding: 16px; }
   .live-kpis { grid-template-columns: 1fr 1fr; }
+}
+
+@media (max-width: 560px) {
+  .tabs { width: 100%; flex-wrap: wrap; }
+  .tab { padding: 7px 10px; white-space: nowrap; }
+  .chip { white-space: normal; }
+  .stops td:nth-child(3) { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .card { padding: 16px 14px; }
+  .plan-grid .v { font-size: 26px; }
+  .wf-row { grid-template-columns: 104px 1fr 52px; gap: 8px; font-size: 13px; }
+  .wf-plan span { display: none; }
+  .stops th:last-child, .stops td:last-child { display: none; }   /* строка и так нажимается целиком */
+  .stops td { padding: 10px 4px; }
+  .chip { font-size: 12px; padding: 3px 8px; }
+  .cat-row { grid-template-columns: 1fr 80px; }
+  .cat-row .bar { grid-column: 1 / -1; grid-row: 2; }
+  .cat-row.total > span:empty { display: none; }
+  .tick { font-size: 10px; }
+  .tick.odd { display: none; }   /* на узком экране — подпись через час */
+  .live-controls { flex-direction: column; align-items: stretch; }
+  .live-controls label { justify-content: space-between; }
+  .feed li { grid-template-columns: 58px 1fr; }
+  .feed li > span:last-child { grid-column: 1 / -1; }
+  .cat-buttons { grid-template-columns: 1fr; }
+  .drawer { padding: 20px 16px; }
+  .legend { gap: 10px; font-size: 12px; }
 }

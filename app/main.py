@@ -195,7 +195,10 @@ def start_emulator(body: EmulatorRun, request: Request) -> dict:
         raise HTTPException(404, f"Нет CSV для смены {body.source_shift}")
     live_id = f"{body.source_shift}-LIVE"
     events = build_events(data_dir, body.source_shift, live_id)
-    base_url = str(request.base_url).rstrip("/")
+    # Шлём события напрямую в этот процесс, а не через внешний адрес:
+    # на хостинге внешний адрес идёт через прокси (https), а локальный порт — всегда доступен.
+    port = request.scope.get("server", (None, 8000))[1]
+    base_url = f"http://127.0.0.1:{port}"
     _emulator_thread = threading.Thread(target=run, args=(base_url, events, body.speed, True), daemon=True)
     _emulator_thread.start()
     return {"shift_id": live_id, "events": len(events), "speed": body.speed}

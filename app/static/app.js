@@ -134,7 +134,8 @@ function renderTimeline(el, r, interactive) {
   let ticks = "";
   for (let t = s0; t <= s1; t += 3600e3) {
     const lbl = r.shift.start.slice(11, 13) * 1 + Math.round((t - s0) / 3600e3);
-    ticks += `<span class="tick" style="left:${((t - s0) / span) * 100}%">${String(lbl).padStart(2, "0")}:00</span>`;
+    const odd = Math.round((t - s0) / 3600e3) % 2 ? " odd" : "";
+    ticks += `<span class="tick${odd}" style="left:${((t - s0) / span) * 100}%">${String(lbl).padStart(2, "0")}:00</span>`;
   }
   el.style.overflow = "visible";
   el.innerHTML = segs + ticks;
