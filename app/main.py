@@ -1,0 +1,221 @@
+"""HTTP API и веб-интерфейс мастера.
+
+    uvicorn app.main:app --port 8000
+"""
+from __future__ import annotations
+
+import asyncio
+import sqlite3
+import threading
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from . import config, db
+from .analysis import analyze_shift
+from .classifier import get_model
+from .importer import ORDER, import_directory, import_tables
+from .live import broker, ingest, sse_format
+from .oee import compute
+from .repository import list_shifts, load_shift
+from .timeutil import parse_ts
+
+STATIC = Path(__file__).parent / "static"
+# Одно соединение SQLite на процесс: обращения из потоков пула сериализуем.
+# Для прототипа этого достаточно; при переходе на PostgreSQL — пул соединений.
+_lock = threading.RLock()
+
+
+def bootstrap(conn: sqlite3.Connection) -> None:
+    """Создаёт схему, загружает выданные CSV при пустой базе и прогоняет ИИ по остановкам."""
+    db.init_db(conn)
+    get_model()
+    if conn.execute("SELECT COUNT(*) FROM shifts").fetchone()[0] == 0:
+        for d in config.DATA_DIRS:
+            if d.exists():
+                import_directory(conn, d)
+    for s in list_shifts(conn):
+        analyze_shift(conn, s["shift_id"])
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    app.state.conn = db.connect()
+    bootstrap(app.state.conn)
+    yield
+    app.state.conn.close()
+
+
+app = FastAPI(title="KDR OEE — разбор смены ТПА", version="1.0.0", lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+
+def _conn(request: Request) -> sqlite3.Connection:
+    return request.app.state.conn
+
+
+def _as_of(conn: sqlite3.Connection, shift_id: str) -> datetime | None:
+    """Для живой смены — время последнего полученного события."""
+    open_state = conn.execute("SELECT 1 FROM states WHERE shift_id=? AND end IS NULL", (shift_id,)).fetchone()
+    if not open_state:
+        return None
+    row = conn.execute(
+        """SELECT MAX(t) FROM (SELECT MAX(start) t FROM states WHERE shift_id=:s
+                              UNION ALL SELECT MAX(end) FROM cycles WHERE shift_id=:s
+                              UNION ALL SELECT MAX(time) FROM messages WHERE shift_id=:s)""",
+        {"s": shift_id}).fetchone()
+    return parse_ts(row[0]) if row and row[0] else None
+
+
+@app.get("/", include_in_schema=False)
+def index() -> FileResponse:
+    return FileResponse(STATIC / "index.html")
+
+
+@app.get("/api/health")
+def health(request: Request) -> dict:
+    return {"ok": True, "model": get_model().version,
+            "shifts": _conn(request).execute("SELECT COUNT(*) FROM shifts").fetchone()[0]}
+
+
+@app.get("/api/categories")
+def categories() -> dict:
+    return config.CATEGORIES
+
+
+@app.get("/api/shifts")
+def shifts(request: Request) -> list[dict]:
+    with _lock:
+        return list_shifts(_conn(request))
+
+
+@app.get("/api/shifts/{shift_id}")
+def shift_report(shift_id: str, request: Request) -> dict:
+    conn = _conn(request)
+    with _lock:
+        data = load_shift(conn, shift_id)
+        as_of = _as_of(conn, shift_id) if data else None
+    if data is None:
+        raise HTTPException(404, f"Смена {shift_id} не найдена")
+    return compute(data, as_of=as_of)
+
+
+class Decision(BaseModel):
+    category: str
+    decided_by: str = Field(default="мастер", max_length=100)
+    comment: str | None = Field(default=None, max_length=500)
+
+
+@app.post("/api/stops/{record_id}/decision")
+def decide(record_id: str, body: Decision, request: Request) -> dict:
+    if body.category not in config.CATEGORIES:
+        raise HTTPException(422, f"Категория должна быть одной из: {', '.join(config.CATEGORIES)}")
+    conn = _conn(request)
+    stop = conn.execute("SELECT shift_id, state FROM states WHERE record_id=?", (record_id,)).fetchone()
+    if stop is None or stop["state"] != "STOP":
+        raise HTTPException(404, "Остановка не найдена")
+    with _lock, conn:
+        conn.execute("INSERT INTO stop_decisions (stop_record_id, shift_id, category, decided_by, comment, decided_at) "
+                     "VALUES (?, ?, ?, ?, ?, ?)",
+                     (record_id, stop["shift_id"], body.category, body.decided_by, body.comment,
+                      datetime.now(timezone.utc).isoformat(timespec="seconds")))
+    broker.publish({"decision": {"shift_id": stop["shift_id"], "record_id": record_id}})
+    return shift_report(stop["shift_id"], request)
+
+
+@app.get("/api/stops/{record_id}/decisions")
+def decision_history(record_id: str, request: Request) -> list[dict]:
+    with _lock:
+        rows = _conn(request).execute("SELECT * FROM stop_decisions WHERE stop_record_id=? ORDER BY id DESC",
+                                      (record_id,)).fetchall()
+    return [dict(r) for r in rows]
+
+
+@app.post("/api/shifts/{shift_id}/reanalyze")
+def reanalyze(shift_id: str, request: Request) -> dict:
+    with _lock:
+        n = analyze_shift(_conn(request), shift_id, force=True)
+    return {"analyzed": n}
+
+
+@app.post("/api/import")
+async def import_csv(request: Request, files: list[UploadFile] = File(...)) -> dict:
+    """Загрузка выгрузок цеха: любые из shifts/states/messages/notes/quality/cycles/planned_breaks.csv."""
+    sources, skipped = {}, []
+    for f in files:
+        name = Path(f.filename or "").stem
+        if name in ORDER:
+            sources[name] = (await f.read()).decode("utf-8-sig")
+        else:
+            skipped.append(f.filename)
+    conn = _conn(request)
+    with _lock:
+        report = import_tables(conn, sources)
+        for sid in report.shift_ids:
+            analyze_shift(conn, sid)
+    return {"rows": report.rows, "errors": report.errors, "skipped": skipped,
+            "shifts": sorted(report.shift_ids)}
+
+
+@app.post("/api/events")
+async def post_event(request: Request) -> dict:
+    ev = await request.json()
+    try:
+        with _lock:
+            return ingest(_conn(request), ev)
+    except (ValueError, KeyError, sqlite3.IntegrityError) as exc:
+        raise HTTPException(422, str(exc))
+
+
+class EmulatorRun(BaseModel):
+    source_shift: str = "S01"
+    speed: float = Field(default=120, ge=1, le=5000)
+
+
+_emulator_thread: threading.Thread | None = None
+
+
+@app.post("/api/emulator/start")
+def start_emulator(body: EmulatorRun, request: Request) -> dict:
+    """Запускает эмулятор ТПА в фоне: он шлёт события в этот же сервер через POST /api/events."""
+    global _emulator_thread
+    from emulator.emulator import build_events, run
+
+    if _emulator_thread and _emulator_thread.is_alive():
+        raise HTTPException(409, "Эмулятор уже работает — дождитесь конца смены")
+    data_dir = next((d for d in config.DATA_DIRS
+                     if (d / "shifts.csv").exists() and body.source_shift in (d / "shifts.csv").read_text("utf-8-sig")),
+                    None)
+    if data_dir is None:
+        raise HTTPException(404, f"Нет CSV для смены {body.source_shift}")
+    live_id = f"{body.source_shift}-LIVE"
+    events = build_events(data_dir, body.source_shift, live_id)
+    base_url = str(request.base_url).rstrip("/")
+    _emulator_thread = threading.Thread(target=run, args=(base_url, events, body.speed, True), daemon=True)
+    _emulator_thread.start()
+    return {"shift_id": live_id, "events": len(events), "speed": body.speed}
+
+
+@app.get("/api/stream")
+async def stream(request: Request) -> StreamingResponse:
+    q = broker.subscribe()
+
+    async def gen():
+        try:
+            yield sse_format({"hello": True})
+            while not await request.is_disconnected():
+                try:
+                    payload = await asyncio.wait_for(q.get(), timeout=15)
+                    yield sse_format(payload)
+                except asyncio.TimeoutError:
+                    yield ": keep-alive\n\n"
+        finally:
+            broker.unsubscribe(q)
+
+    return StreamingResponse(gen(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

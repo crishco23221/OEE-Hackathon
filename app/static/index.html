@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Разбор смены ТПА</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo">OEE</span>
+    <div>
+      <div class="brand-title">Разбор смены ТПА</div>
+      <div class="brand-sub">Почему станок не выполнил план</div>
+    </div>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="shift" role="tab">Смена</button>
+    <button class="tab" data-tab="live" role="tab">Живой поток</button>
+    <button class="tab" data-tab="import" role="tab">Загрузка данных</button>
+  </nav>
+  <label class="shift-picker">Смена
+    <select id="shiftSelect"></select>
+  </label>
+</header>
+
+<main>
+  <!-- ===================== СМЕНА ===================== -->
+  <section id="tab-shift" class="tabpanel">
+    <div id="warnings"></div>
+
+    <div class="hero">
+      <div class="card plan">
+        <div class="card-label" id="shiftTitle">—</div>
+        <div class="plan-grid">
+          <div><span class="k">План годных</span><span class="v" id="kTarget">—</span></div>
+          <div><span class="k">Факт годных</span><span class="v" id="kGood">—</span></div>
+          <div class="bad"><span class="k">Недовыпуск</span><span class="v" id="kShort">—</span></div>
+          <div><span class="k">Брак</span><span class="v" id="kRejected">—</span></div>
+        </div>
+        <div class="attain"><div class="attain-bar"><i id="attainBar"></i></div><span id="attainText"></span></div>
+      </div>
+
+      <div class="card oee">
+        <div class="ring" id="oeeRing"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="ring-bg"/><circle cx="60" cy="60" r="52" class="ring-fg" id="ringFg"/></svg>
+          <div class="ring-text"><b id="kOee">—</b><span>OEE</span></div></div>
+        <div class="factors">
+          <div class="factor"><div class="f-head"><span>Доступность</span><b id="kA">—</b></div><div class="bar"><i id="bA"></i></div><small id="fA"></small></div>
+          <div class="factor"><div class="f-head"><span>Производительность</span><b id="kP">—</b></div><div class="bar"><i id="bP"></i></div><small id="fP"></small></div>
+          <div class="factor"><div class="f-head"><span>Качество</span><b id="kQ">—</b></div><div class="bar"><i id="bQ"></i></div><small id="fQ"></small></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Куда ушёл выпуск</h2><span class="hint">в изделиях, от теоретического максимума до годных</span></div>
+      <div id="waterfall" class="waterfall"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Хронология смены</h2><span class="hint">нажмите на остановку, чтобы разобрать её</span></div>
+      <div id="timeline" class="timeline"></div>
+      <div class="legend">
+        <span><i class="st-RUN"></i>Работа</span><span><i class="st-STOP"></i>Остановка</span>
+        <span><i class="st-BREAK"></i>Перерыв</span><span><i class="st-NO_SIGNAL"></i>Нет связи</span>
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <div class="card-head"><h2>Остановки</h2><span class="hint" id="stopsTotal"></span></div>
+        <table class="stops"><thead><tr><th>Время</th><th>Мин</th><th>Причина</th><th></th></tr></thead>
+          <tbody id="stopsBody"></tbody></table>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Простой по причинам</h2><span class="hint">пересчитывается после решения мастера</span></div>
+        <div id="byCategory"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Длительность циклов</h2><span class="hint" id="cyclesHint"></span></div>
+      <div id="cycleChart" class="cycle-chart"></div>
+      <div id="slowSeries" class="slow-series"></div>
+    </div>
+
+    <details class="card calc">
+      <summary><h2>Как посчитан OEE</h2></summary>
+      <div id="calcBody"></div>
+    </details>
+  </section>
+
+  <!-- ===================== ЖИВОЙ ПОТОК ===================== -->
+  <section id="tab-live" class="tabpanel hidden">
+    <div class="card">
+      <div class="card-head"><h2>Эмулятор ТПА</h2><span class="hint">воспроизводит смену в ускоренном времени и передаёт события в систему</span></div>
+      <div class="live-controls">
+        <label>Исходная смена <select id="emuShift"></select></label>
+        <label>Ускорение <select id="emuSpeed">
+          <option value="60">×60 — 8 мин</option><option value="120" selected>×120 — 4 мин</option>
+          <option value="240">×240 — 2 мин</option><option value="480">×480 — 1 мин</option></select></label>
+        <button class="btn primary" id="emuStart">Запустить смену</button>
+        <span id="emuStatus" class="hint"></span>
+      </div>
+      <p class="hint">Или из терминала: <code>python -m emulator.emulator --speed 120</code></p>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <div class="card-head"><h2 id="liveTitle">Показатели в реальном времени</h2><span class="hint" id="liveClock"></span></div>
+        <div class="live-kpis" id="liveKpis"></div>
+        <div id="liveTimeline" class="timeline"></div>
+        <button class="btn" id="openLive">Открыть разбор этой смены</button>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Поступающие события</h2><span class="hint" id="evCount"></span></div>
+        <ol id="eventFeed" class="feed"></ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== ИМПОРТ ===================== -->
+  <section id="tab-import" class="tabpanel hidden">
+    <div class="card">
+      <div class="card-head"><h2>Загрузка выгрузок цеха</h2></div>
+      <p>Выберите CSV-файлы смены (можно сразу все): <code>shifts</code>, <code>states</code>, <code>messages</code>,
+        <code>notes</code>, <code>quality</code>, <code>cycles</code>, <code>planned_breaks</code>.
+        Повторная загрузка обновляет данные и не стирает решения мастера.</p>
+      <form id="importForm" class="import-form">
+        <input type="file" id="importFiles" accept=".csv" multiple>
+        <button class="btn primary" type="submit">Загрузить</button>
+      </form>
+      <pre id="importResult" class="import-result"></pre>
+    </div>
+  </section>
+</main>
+
+<!-- ===================== КАРТОЧКА ОСТАНОВКИ ===================== -->
+<div id="drawerBackdrop" class="backdrop hidden"></div>
+<aside id="drawer" class="drawer hidden" aria-label="Остановка">
+  <button class="close" id="drawerClose" aria-label="Закрыть">×</button>
+  <div class="drawer-head">
+    <div class="hint">Остановка</div>
+    <h2 id="dTime">—</h2>
+    <div class="duration"><b id="dMinutes">—</b> мин простоя</div>
+  </div>
+  <div class="sources">
+    <div class="src"><div class="src-label">Сообщение станка</div><div id="dMessage" class="src-text"></div><div id="dMsgAi" class="src-ai"></div></div>
+    <div class="src"><div class="src-label">Заметка мастера</div><div id="dNote" class="src-text"></div><div id="dNoteAi" class="src-ai"></div></div>
+  </div>
+  <div id="dAi" class="ai-box"></div>
+  <div class="decide">
+    <div class="src-label">Причина остановки</div>
+    <div class="cat-buttons" id="dCats"></div>
+    <input id="dComment" type="text" maxlength="500" placeholder="Комментарий (необязательно)">
+    <button class="btn primary wide" id="dSave">Сохранить решение</button>
+    <div id="dSaved" class="hint"></div>
+  </div>
+  <div class="history"><div class="src-label">История решений</div><ol id="dHistory"></ol></div>
+</aside>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

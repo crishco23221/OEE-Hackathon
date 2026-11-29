@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.sqlite3
+*.sqlite3-*
+ml/stop_reason_model.joblib
+.env
+.claude/
+ДЛЯ_МЕНТОРА.md

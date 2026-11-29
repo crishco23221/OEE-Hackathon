@@ -1,0 +1,10 @@
+services:
+  oee:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - oee-data:/app/var          # база с решениями мастера переживает перезапуск
+    restart: unless-stopped
+volumes:
+  oee-data:
