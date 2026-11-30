@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import os
 import sys
 import time
 from pathlib import Path
@@ -64,11 +65,12 @@ def build_events(directory: Path, source_shift: str, live_shift: str) -> list[di
     return events
 
 
-def run(url: str, events: list[dict], speed: float, quiet: bool = False) -> None:
+def run(url: str, events: list[dict], speed: float, quiet: bool = False, token: str = "") -> None:
     from datetime import datetime
     t0_shift = datetime.fromisoformat(events[0]["time"])
     t0_wall = time.monotonic()
-    with httpx.Client(base_url=url, timeout=10) as client:
+    headers = {"X-Events-Token": token} if token else {}
+    with httpx.Client(base_url=url, timeout=10, headers=headers) as client:
         for ev in events:
             due = (datetime.fromisoformat(ev["time"]) - t0_shift).total_seconds() / speed
             delay = due - (time.monotonic() - t0_wall)
@@ -94,7 +96,7 @@ def main() -> None:
     events = build_events(a.data, a.source_shift, a.shift_id or f"{a.source_shift}-LIVE")
     print(f"Смена {a.source_shift}: {len(events)} событий, ускорение ×{a.speed:g} "
           f"(≈{480 * 60 / a.speed / 60:.1f} мин). Откройте {a.url} → «Живой поток».")
-    run(a.url, events, a.speed, a.quiet)
+    run(a.url, events, a.speed, a.quiet, os.environ.get("OEE_EVENTS_TOKEN", ""))
 
 
 if __name__ == "__main__":

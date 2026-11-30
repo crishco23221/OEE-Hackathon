@@ -107,6 +107,23 @@ def _coerce(table: str, line_no: int, row: dict[str, str], report: ImportReport)
     return out
 
 
+MAX_ERRORS_PER_FILE = 5   # дальше — только счётчик, чтобы отчёт оставался читаемым
+
+
+def decode_csv(raw: bytes) -> str:
+    """Выгрузки бывают в UTF-8 (с BOM или без) и в Windows-1251 — так сохраняет русский Excel."""
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return raw.decode("cp1251")
+
+
+def _delimiter(text: str) -> str:
+    """Русский Excel сохраняет CSV через точку с запятой; выгрузки системы — через запятую."""
+    header = text.lstrip("﻿").split("\n", 1)[0]
+    return ";" if header.count(";") > header.count(",") else ","
+
+
 def import_tables(conn: sqlite3.Connection, sources: dict[str, str]) -> ImportReport:
     """sources: имя таблицы -> содержимое CSV. Отсутствующие таблицы пропускаются."""
     report = ImportReport()
@@ -115,12 +132,14 @@ def import_tables(conn: sqlite3.Connection, sources: dict[str, str]) -> ImportRe
             if table not in sources:
                 continue
             required, sql = TABLES[table]
-            reader = csv.DictReader(io.StringIO(sources[table].lstrip("﻿")))
-            missing = [c for c in required if c not in (reader.fieldnames or [])]
+            text = sources[table].lstrip("﻿")
+            reader = csv.DictReader(io.StringIO(text), delimiter=_delimiter(text))
+            reader.fieldnames = [(f or "").strip() for f in (reader.fieldnames or [])]
+            missing = [c for c in required if c not in reader.fieldnames]
             if missing:
                 report.errors.append(f"{table}.csv: нет колонок {', '.join(missing)}")
                 continue
-            count = 0
+            count, errors_before = 0, len(report.errors)
             for line_no, row in enumerate(reader, start=2):
                 rec = _coerce(table, line_no, row, report)
                 if rec is None:
@@ -129,17 +148,22 @@ def import_tables(conn: sqlite3.Connection, sources: dict[str, str]) -> ImportRe
                 try:
                     conn.execute(sql, params)
                 except sqlite3.IntegrityError as exc:
-                    report.errors.append(f"{table}.csv, строка {line_no}: {exc}")
+                    hint = " — смены нет в shifts.csv, загрузите его вместе с этим файлом" if "FOREIGN KEY" in str(exc) else ""
+                    report.errors.append(f"{table}.csv, строка {line_no}: {exc}{hint}")
                     continue
                 report.shift_ids.add(rec["shift_id"])
                 count += 1
+            file_errors = report.errors[errors_before:]
+            if len(file_errors) > MAX_ERRORS_PER_FILE:
+                report.errors[errors_before:] = file_errors[:MAX_ERRORS_PER_FILE] + [
+                    f"{table}.csv: и ещё {len(file_errors) - MAX_ERRORS_PER_FILE} строк с ошибками"]
             report.rows[table] = count
     return report
 
 
 def import_directory(conn: sqlite3.Connection, directory: Path) -> ImportReport:
     sources = {
-        t: (directory / f"{t}.csv").read_text(encoding="utf-8-sig")
+        t: decode_csv((directory / f"{t}.csv").read_bytes())
         for t in ORDER if (directory / f"{t}.csv").exists()
     }
     return import_tables(conn, sources)

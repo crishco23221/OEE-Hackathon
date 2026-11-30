@@ -10,3 +10,5 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.10
+      - key: OEE_EVENTS_TOKEN      # ключ шлюза станка: Render сгенерирует случайный
+        generateValue: true

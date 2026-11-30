@@ -34,6 +34,11 @@ MIN_CONFIDENCE = float(os.environ.get("OEE_MIN_CONFIDENCE", "0.45"))
 # Цикл считается замедленным, если он дольше идеального на этот коэффициент.
 SLOW_CYCLE_FACTOR = float(os.environ.get("OEE_SLOW_CYCLE_FACTOR", "1.05"))
 
+# Ключ шлюза станка. Если задан, POST /api/events принимает события только с заголовком
+# X-Events-Token: <ключ>. На публичном сайте он не даёт посторонним присылать «события станка».
+# Встроенный эмулятор подставляет ключ сам. Пусто — проверка выключена (локальный запуск).
+EVENTS_TOKEN = os.environ.get("OEE_EVENTS_TOKEN", "")
+
 CATEGORIES = {
     "breakdown": "Поломка",
     "changeover": "Переналадка",

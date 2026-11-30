@@ -119,6 +119,46 @@ def test_roles(client):
     assert [h["decided_by"] for h in hist] == ["администратор", "мастер"]
 
 
+def test_import_excel_resaved_csv(client):
+    """Русский Excel сохраняет CSV через «;» и в кодировке Windows-1251; имя файла может быть «notes (1).csv»."""
+    text = ("machine_id;shift_id;record_id;start;end;comment\n"
+            "TPA-01;S01;S01-N9;2026-11-01T14:01:00+05:00;2026-11-01T14:19:00+05:00;Ждали гранулу со склада\n")
+    files = [("files", ("notes (1).csv", text.encode("cp1251"), "text/csv"))]
+    res = client.post("/api/import", files=files, headers={"X-Role": "admin"})
+    assert res.status_code == 200
+    assert res.json()["errors"] == [] and res.json()["rows"] == {"notes": 1}
+    stop = next(s for s in client.get("/api/shifts/S01").json()["stops"] if s["start"].endswith("14:00:00+05:00"))
+    assert "S01-N9" in [n["record_id"] for n in stop["notes"]]
+    assert next(n for n in stop["notes"] if n["record_id"] == "S01-N9")["comment"] == "Ждали гранулу со склада"
+
+
+def test_import_error_report_is_short(client):
+    bad = "machine_id,shift_id,cycle_no,end,duration_s,produced\n" + \
+          "".join(f"TPA-01,S01,{9000 + i},не дата,30,2\n" for i in range(40))
+    res = client.post("/api/import", files=[("files", ("cycles.csv", bad.encode(), "text/csv"))],
+                      headers={"X-Role": "admin"}).json()
+    assert len(res["errors"]) == 6 and "ещё 35" in res["errors"][-1]
+
+
+def test_events_token(client, monkeypatch):
+    """С заданным ключом шлюза посторонний не может прислать «событие станка»."""
+    monkeypatch.setattr(config, "EVENTS_TOKEN", "secret")
+    ev = {"type": "message", "machine_id": "TPA-01", "shift_id": "S01", "time": "2026-11-01T10:00:00+05:00",
+          "record_id": "X1", "message": "тест"}
+    assert client.post("/api/events", json=ev).status_code == 401
+    assert client.post("/api/events", json=ev, headers={"X-Events-Token": "secret"}).status_code == 200
+
+
+def test_ai_on_unseen_phrases():
+    """ИИ на 40 новых фразах, которых нет в обучении (ml/holdout.csv): не ниже 85 %."""
+    from app.classifier import get_model, load_training_data
+    from ml.train import HOLDOUT_PATH, holdout_accuracy
+    train_texts = {t.lower() for t in load_training_data()[0]}
+    assert not train_texts & {t.lower() for t in load_training_data(HOLDOUT_PATH)[0]}, "фразы утекли в обучение"
+    acc, _ = holdout_accuracy(get_model())
+    assert acc >= 0.85
+
+
 def test_daily_summary(client):
     r = client.get("/api/days").json()
     assert [d["date"] for d in r["days"]] == ["2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05"]

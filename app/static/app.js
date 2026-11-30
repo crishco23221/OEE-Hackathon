@@ -39,8 +39,21 @@ const fmtMin = (m) => (Math.round(m * 10) / 10).toString().replace(".", ",");
 const hhmm = (iso) => iso.slice(11, 16);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const chip = (cat, src) =>
-  `<span class="chip" style="--dot:${CAT[cat]?.color}">${esc(CAT[cat]?.label ?? cat)}</span>` +
+  `<span class="chip${cat === "unclassified" ? " attn" : ""}" style="--dot:${CAT[cat]?.color}">${esc(CAT[cat]?.label ?? cat)}</span>` +
   (src && SRC[src] ? `<span class="src-tag">${SRC[src]}</span>` : "");
+const plural = (n, one, few, many) => {
+  const m10 = n % 10, m100 = n % 100;
+  return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many;
+};
+const longDate = (iso) => new Date(iso.slice(0, 10) + "T00:00:00").toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" });
+// Строки таблиц открываются и мышью, и с клавиатуры (Tab → Enter).
+function clickableRows(container, handler) {
+  container.querySelectorAll("tr.row").forEach((tr) => {
+    tr.tabIndex = 0;
+    tr.addEventListener("click", () => handler(tr.dataset.id));
+    tr.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handler(tr.dataset.id); } });
+  });
+}
 
 async function api(path, opts = {}) {
   const r = await fetch(path, { ...opts, headers: { ...(opts.headers || {}), "X-Role": role } });
@@ -96,12 +109,13 @@ $("daysMachine").addEventListener("change", loadDays);
 
 function renderDaysChart(days) {
   if (!days.length) { $("daysChart").innerHTML = '<span class="hint">Нет смен</span>'; return; }
+  // Заштрихованный столбец — день с неполными данными (терялась связь со станком).
   $("daysChart").innerHTML = days.map((d) => `
-    <div class="dc-col" data-date="${d.date}" title="Перейти к ${esc(dayLabel(d.date, { day: "numeric", month: "long" }))}">
+    <button class="dc-col${d.incomplete_data ? " partial" : ""}" data-date="${d.date}" title="Перейти к ${esc(dayLabel(d.date, { day: "numeric", month: "long" }))}${d.incomplete_data ? " — данные неполные" : ""}">
       <span class="dc-val">${d.oee == null ? "—" : Math.round(d.oee * 100) + "%"}</span>
-      <div class="dc-bar" style="height:${(d.oee || 0) * 100}%"></div>
+      <span class="dc-bar" style="height:${(d.oee || 0) * 100}%"></span>
       <span class="dc-date">${esc(dayLabel(d.date, { day: "numeric", month: "short" }))}</span>
-    </div>`).join("");
+    </button>`).join("");
   $("daysChart").querySelectorAll(".dc-col").forEach((c) =>
     c.addEventListener("click", () => document.getElementById("day-" + c.dataset.date)?.scrollIntoView({ behavior: "smooth" })));
 }
@@ -121,13 +135,14 @@ function renderDayCards(days) {
         <td class="num">${s.shortfall ? `<span style="color:var(--bad)">−${num(s.shortfall)}</span>` : "0"}</td>
         <td class="num hide-sm">${fmtMin(s.stop_minutes)} мин${s.pending_stops ? ` <span class="flag">уточнить: ${s.pending_stops}</span>` : ""}</td>
       </tr>`).join("");
+    const dayName = dayLabel(d.date, { weekday: "long", day: "numeric", month: "long" });
     return `
-    <div class="card day-card" id="day-${d.date}">
-      <div class="card-head">
-        <h2>${esc(dayLabel(d.date, { weekday: "long", day: "numeric", month: "long" }))}</h2>
-        <span class="hint">${d.shifts.length} ${d.shifts.length === 1 ? "смена" : "смены"}</span>
+    <section class="panel day-card" id="day-${d.date}">
+      <div class="panel-head">
+        <h2>${esc(dayName[0].toUpperCase() + dayName.slice(1))}</h2>
+        <span class="hint">${d.shifts.length} ${plural(d.shifts.length, "смена", "смены", "смен")}</span>
       </div>
-      ${d.incomplete_data ? '<div class="warn">⚠ В одной из смен терялась связь со станком — данные неполные.</div>' : ""}
+      ${d.incomplete_data ? '<div class="warn">В одной из смен терялась связь со станком — данные неполные.</div>' : ""}
       <div class="day-kpis">
         <div><span>OEE за день</span><b>${pct(d.oee)}</b></div>
         <div><span>План годных</span><b>${num(d.target_good)}</b></div>
@@ -142,11 +157,11 @@ function renderDayCards(days) {
         <thead><tr><th>Смена</th><th class="num">OEE</th><th class="num hide-sm">Годные / план</th><th class="num">Недовыпуск</th><th class="num hide-sm">Простой</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
-    </div>`;
+    </section>`;
   }).join("");
-  $("daysList").querySelectorAll("tr.row").forEach((tr) => tr.addEventListener("click", () => {
-    currentShift = tr.dataset.id; $("shiftSelect").value = currentShift; showTab("shift"); window.scrollTo(0, 0);
-  }));
+  clickableRows($("daysList"), (id) => {
+    currentShift = id; $("shiftSelect").value = currentShift; showTab("shift"); window.scrollTo(0, 0);
+  });
 }
 
 async function loadShiftList(selectId) {
@@ -161,6 +176,7 @@ $("shiftSelect").addEventListener("change", (e) => loadShift(e.target.value));
 
 async function loadShift(id) {
   currentShift = id;
+  if ($("shiftSelect").value !== id) $("shiftSelect").value = id;
   history.replaceState(null, "", "?shift=" + encodeURIComponent(id));
   report = await api("/api/shifts/" + encodeURIComponent(id));
   renderShift(report);
@@ -178,16 +194,21 @@ async function loadShift(id) {
  */
 function renderShift(r) {
   const o = r.output, k = r.oee, t = r.time, sh = r.shift;
-  $("warnings").innerHTML = r.warnings.map((w) => `<div class="warn">⚠ ${esc(w)}</div>`).join("") +
+  $("warnings").innerHTML = r.warnings.map((w) => `<div class="warn">${esc(w)}</div>`).join("") +
     (r.in_progress ? `<div class="warn">Смена идёт: данные на ${hhmm(r.as_of)}, план пересчитан на прошедшее время.</div>` : "");
 
-  $("shiftTitle").textContent = `${sh.machine_id} · ${sh.product} · смена ${sh.shift_id}, ${sh.start.slice(0, 10)} ${hhmm(sh.start)}–${hhmm(sh.end)}`;
+  $("shiftTitle").textContent = `Смена ${sh.shift_id}, станок ${sh.machine_id}`;
+  $("shiftWhen").textContent = `${sh.product}, ${longDate(sh.start)}, ${hhmm(sh.start)}–${hhmm(sh.end)}`;
 
   // План / факт. План — shifts.target_good; факт — годные = quality.produced − quality.rejected;
   // недовыпуск = план − факт; «план выполнен на» = факт / план.
   $("kTarget").textContent = num(o.target_good);
   $("kGood").textContent = num(o.good);
-  $("kShort").textContent = o.shortfall ? "−" + num(o.shortfall) : "0";
+  // Если план перевыполнен, вместо недовыпуска показываем, сколько сделано сверх плана.
+  const surplus = o.good - o.target_good;
+  $("kShortLabel").textContent = o.shortfall ? "Недовыпуск" : "Сверх плана";
+  $("kShort").textContent = o.shortfall ? num(o.shortfall) : (surplus > 0 ? "+" + num(surplus) : "0");
+  $("kShort").parentElement.classList.toggle("met", !o.shortfall);
   $("kRejected").textContent = num(o.rejected);
   $("attainBar").style.width = Math.min(100, (o.plan_attainment || 0) * 100) + "%";
   $("attainText").textContent = `план выполнен на ${pct(o.plan_attainment)}`;
@@ -197,16 +218,15 @@ function renderShift(r) {
   //   производительность = выпуск × идеальное время изделия / RUN    — quality, shifts, states;
   //   качество           = годные / выпуск                            — quality;
   //   OEE                = доступность × производительность × качество.
-  $("kOee").textContent = k.oee == null ? "—" : Math.round(k.oee * 100) + "%";
-  $("ringFg").style.strokeDashoffset = 326.7 * (1 - (k.oee || 0));
-  $("kA").textContent = pct(k.availability, 2); $("bA").style.width = (k.availability || 0) * 100 + "%";
-  $("kP").textContent = pct(k.performance, 2);  $("bP").style.width = (k.performance || 0) * 100 + "%";
-  $("kQ").textContent = pct(k.quality, 2);      $("bQ").style.width = (k.quality || 0) * 100 + "%";
+  $("kOee").textContent = k.oee == null ? "—" : pct(k.oee, 0).replace(" ", " ");
+  $("kA").textContent = pct(k.availability);
+  $("kP").textContent = pct(k.performance);
+  $("kQ").textContent = pct(k.quality);
   $("fA").textContent = `работа ${fmtMin(t.run_minutes)} из ${fmtMin(t.run_minutes + t.stop_minutes)} мин`;
-  $("fP").textContent = `${num(o.produced)} изд. × ${fmtMin(o.ideal_piece_s)} с = ${fmtMin(o.produced * o.ideal_piece_s / 60)} мин идеального времени из ${fmtMin(t.run_minutes)}`;
+  $("fP").textContent = `${num(o.produced)} изд. × ${fmtMin(o.ideal_piece_s)} с = ${fmtMin(o.produced * o.ideal_piece_s / 60)} из ${fmtMin(t.run_minutes)} мин работы`;
   $("fQ").textContent = `${num(o.good)} годных из ${num(o.produced)}`;
 
-  renderWaterfall(r);
+  renderLosses(r);
   renderTimeline($("timeline"), r, true);
   renderStops(r);
   renderCategories(r);
@@ -218,42 +238,70 @@ function renderShift(r) {
   }
 }
 
-/* «Куда ушёл выпуск» — потери в изделиях (r.losses_pieces, считает oee.compute):
+/* «Куда ушёл выпуск» — лента от 0 до теоретического максимума, потери в изделиях
+ * (r.losses_pieces, считает oee.compute):
  *   теоретический максимум = плановое время / идеальное время изделия   (S01: 27 000 с / 15 с = 1 800);
- *   остановки   = Σ STOP (states) / идеальное время изделия             (S01: 3 000 / 15 = 200);
+ *   остановки   = Σ STOP (states) / идеальное время изделия             (S01: 3 000 / 15 = 200),
+ *                 по причинам — r.downtime_by_category[].pieces (поломка 120, ожидание сырья 80);
  *   нет данных  = (NO_SIGNAL + непокрытое журналом время) / идеальное время изделия;
  *   медленные циклы = RUN / идеальное время изделия − выпуск             (S01: 1 600 − 1 440 = 160);
  *   брак        = quality.rejected                                       (S01: 72).
- * Сумма потерь всегда равна «максимум − годные». Разбивка остановок по причинам —
- * r.downtime_by_category (см. renderCategories).
+ * Годные + все потери = теоретический максимум, поэтому лента всегда заполнена ровно до конца.
  */
-function renderWaterfall(r) {
+function renderLosses(r) {
   const o = r.output, L = r.losses_pieces, max = o.theoretical_max || 1;
-  const byCat = r.downtime_by_category;
-  const rows = [];
-  let level = max;
-  rows.push({ label: "Теоретический максимум", from: 0, to: max, cls: "wf-total", val: num(max) });
-  const step = (label, v, cls = "wf-loss", sub = []) => {
-    if (v <= 0.5) return;
-    rows.push({ label, from: level - v, to: level, cls, val: "−" + num(v) });
-    let subLevel = level;
-    sub.forEach((s) => { rows.push({ label: s.label, from: subLevel - s.v, to: subLevel, cls: cls + " ", val: "−" + num(s.v), sub: true }); subLevel -= s.v; });
-    level -= v;
-  };
-  step("Остановки", L.downtime, "wf-loss",
-    byCat.filter((c) => c.category !== "in_progress").map((c) => ({ label: "↳ " + c.label, v: c.pieces })));
-  step("Нет данных (связь)", L.no_data, "wf-nodata");
-  step("Медленные циклы", L.speed);
-  step("Брак", L.quality);
-  rows.push({ label: "Годные изделия", from: 0, to: o.good, cls: "wf-good", val: num(o.good) });
-  const planLeft = (o.target_good / max) * 100;
-  $("waterfall").innerHTML = rows.map((w, i) => `
-    <div class="wf-row ${w.sub ? "sub" : ""}">
-      <span>${esc(w.label)}</span>
-      <div class="wf-track"><div class="wf-bar ${w.cls}" style="left:${(w.from / max) * 100}%;width:${Math.max(0.3, ((w.to - w.from) / max) * 100)}%"></div>
-        ${i === rows.length - 1 ? `<div class="wf-plan" style="left:${planLeft}%"><span>план ${num(o.target_good)}</span></div>` : ""}</div>
-      <span class="wf-val">${w.val}</span>
-    </div>`).join("");
+  const stopCats = r.downtime_by_category.filter((c) => c.pieces > 0);
+  const parts = [
+    { key: "good", name: "Годные", v: o.good, cls: "good", color: "var(--run)", why: `${pct(o.good / max, 0)} теоретического максимума` },
+    { key: "quality", name: "Брак", v: L.quality, cls: "defect", color: "var(--stop)", why: "по сводке ОТК" },
+    { key: "speed", name: "Медленные циклы", v: L.speed, cls: "slow", color: "#e39b8f",
+      why: r.slow_cycles.count ? `${num(r.slow_cycles.count)} ${plural(r.slow_cycles.count, "цикл", "цикла", "циклов")} дольше ${r.shift.ideal_cycle_s} с` : "станок работал медленнее идеала" },
+    { key: "no_data", name: "Нет данных", v: L.no_data, cls: "nodata", color: "#7e8a90", why: "связь со станком терялась" },
+    ...stopCats.map((c) => ({ key: "stop-" + c.category, name: "Остановки: " + c.label.toLowerCase(), v: c.pieces,
+      cls: "", color: CAT[c.category]?.color, why: `${fmtMin(c.minutes)} мин простоя` })),
+  ].filter((p) => p.v >= 0.5);
+
+  // Лента: ширина каждого куска — его доля от теоретического максимума. Вертикаль — план.
+  const plan = Math.min(100, (o.target_good / max) * 100);
+  $("lossTape").innerHTML = parts.map((p) =>
+    `<i class="${p.cls}" style="flex:${p.v} 0 0;${p.cls ? "" : "background:" + p.color}" title="${esc(p.name)}: ${num(p.v)} изд."></i>`).join("") +
+    `<div class="tape-plan${plan > 75 ? " flip" : ""}" style="left:${plan}%"><span>план ${num(o.target_good)}</span></div>`;
+  $("lossTape").setAttribute("aria-label", parts.map((p) => `${p.name} ${num(p.v)}`).join(", "));
+  $("lossesHint").textContent = `в изделиях; максимум за плановое время — ${num(max)}`;
+
+  $("lossList").innerHTML = parts.map((p) => `
+    <div class="loss"><span class="name"><i class="sw" style="background:${p.color}"></i>${esc(p.name)}</span>
+      <span class="pcs">${p.key === "good" ? "" : "−"}${num(p.v)}</span><span class="why">${esc(p.why)}</span></div>`).join("");
+
+  $("insight").innerHTML = insightText(r, stopCats);
+}
+
+/* Одна-две фразы для мастера: что сильнее всего помешало плану и какая остановка самая дорогая.
+ * «Закрыло бы недовыпуск»: изделия за время простоя × фактические производительность и качество
+ * (если бы станок в это время работал так же, как в остальное время смены). */
+function insightText(r, stopCats) {
+  const o = r.output, L = r.losses_pieces, k = r.oee;
+  const losses = [
+    ["остановки", L.downtime], ["медленные циклы", L.speed], ["брак", L.quality], ["потеря связи", L.no_data],
+  ].sort((a, b) => b[1] - a[1]);
+  const [topName, topV] = losses[0];
+  let text = o.shortfall
+    ? `План не выполнен на <b>${num(o.shortfall)} ${plural(Math.round(o.shortfall), "изделие", "изделия", "изделий")}</b>. `
+    : `План выполнен: ${num(o.good)} годных при плане ${num(o.target_good)}. `;
+  if (topV >= 0.5) text += `Больше всего выпуска забрали <b>${topName} — ${num(topV)} ${plural(Math.round(topV), "изделие", "изделия", "изделий")}</b>`;
+  if (topName === "остановки" && stopCats.length) {
+    text += ` (${stopCats.map((c) => `${c.label.toLowerCase()} ${num(c.pieces)}`).join(", ")}).`;
+    const worst = [...r.stops].sort((a, b) => b.minutes - a.minutes)[0];
+    if (worst) {
+      const pcs = worst.minutes * 60 / o.ideal_piece_s;
+      text += ` Самая дорогая остановка — ${hhmm(worst.start)}–${hhmm(worst.end)}: ${fmtMin(worst.minutes)} мин, это около ${num(pcs)} ${plural(Math.round(pcs), "изделия", "изделий", "изделий")}.`;
+    }
+    const recoverable = L.downtime * (k.performance || 0) * (k.quality || 0);
+    if (o.shortfall && recoverable >= o.shortfall) text += " Без остановок план был бы выполнен.";
+  } else if (topV >= 0.5) text += ".";
+  const pending = r.stops.filter((s) => s.category === "unclassified").length;
+  if (pending) text += ` <span class="flag">${pending} ${plural(pending, "остановка ждёт", "остановки ждут", "остановок ждут")} уточнения причины</span>`;
+  return text;
 }
 
 /* Хронология: каждый отрезок — строка таблицы states (start, end, state); ширина — доля смены. */
@@ -282,15 +330,16 @@ function renderTimeline(el, r, interactive) {
  * а если ИИ просит уточнить — «Требует уточнения». См. oee.effective_category(). */
 function renderStops(r) {
   const total = r.stops.reduce((a, s) => a + s.minutes, 0);
-  $("stopsTotal").textContent = `${r.stops.length} шт. · ${fmtMin(total)} мин`;
+  $("stopsTotal").textContent = r.stops.length
+    ? `${r.stops.length} ${plural(r.stops.length, "остановка", "остановки", "остановок")}, ${fmtMin(total)} мин` : "";
   $("stopsBody").innerHTML = r.stops.map((s) => `
     <tr class="row" data-id="${esc(s.record_id)}">
       <td>${hhmm(s.start)}–${hhmm(s.end)}</td>
-      <td><b>${fmtMin(s.minutes)}</b></td>
-      <td>${chip(s.category, s.category_source)} ${s.ai?.needs_clarification && s.category_source !== "master" ? '<span class="flag">уточнить</span>' : ""}</td>
-      <td><span class="link">Разобрать →</span></td>
-    </tr>`).join("") || `<tr><td colspan="4" class="hint">Остановок нет</td></tr>`;
-  $("stopsBody").querySelectorAll("tr.row").forEach((tr) => tr.addEventListener("click", () => openStop(tr.dataset.id)));
+      <td class="num"><b>${fmtMin(s.minutes)}</b></td>
+      <td>${chip(s.category, s.category_source)}</td>
+      <td class="num"><span class="link">Разобрать</span></td>
+    </tr>`).join("") || `<tr><td colspan="4" class="hint">Остановок не было</td></tr>`;
+  clickableRows($("stopsBody"), openStop);
 }
 
 /* Простой по причинам (r.downtime_by_category): минуты STOP из states, сгруппированные
@@ -322,12 +371,12 @@ function renderCycles(r) {
   const bars = pts.map(([t, d]) => {
     const x = ((Date.parse(t) - s0) / span) * W;
     const slow = d > sc.threshold_s;
-    return `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${H - 14}" y2="${y(d).toFixed(1)}" stroke="${slow ? "#d64545" : "#2f9e6b"}" stroke-width="1.2"/>`;
+    return `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${H - 14}" y2="${y(d).toFixed(1)}" stroke="${slow ? "#c8392b" : "#2f8a57"}" stroke-width="1.2"/>`;
   }).join("");
-  $("cycleChart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+  $("cycleChart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Длительность каждого цикла смены">
     ${bars}
-    <line x1="0" x2="${W}" y1="${y(ideal)}" y2="${y(ideal)}" stroke="#17212b" stroke-dasharray="6 4" stroke-width="1"/>
-    <text x="4" y="${y(ideal) - 4}" font-size="11" fill="#637282">идеальный цикл ${ideal} с</text></svg>`;
+    <line x1="0" x2="${W}" y1="${y(ideal)}" y2="${y(ideal)}" stroke="#1f2427" stroke-dasharray="6 4" stroke-width="1"/>
+    <text x="4" y="${y(ideal) - 5}" font-size="12" fill="#1f2427" stroke="#fbfcfa" stroke-width="4" paint-order="stroke">идеальный цикл ${ideal} с</text></svg>`;
   $("slowSeries").innerHTML = sc.series.slice(0, 8).map((s) =>
     `<span class="chip" style="--dot:var(--c-breakdown)">циклы ${s.from_cycle}–${s.to_cycle}: ${s.count} шт. по ~${fmtMin(s.avg_cycle_s)} с, −${fmtMin(s.lost_s / 60)} мин</span>`).join("") +
     (sc.series.length > 8 ? `<span class="hint">и ещё ${sc.series.length - 8} серий</span>` : "");
@@ -384,6 +433,8 @@ function aiLine(p) {
 async function fillDrawer(s, resetChoice) {
   $("dTime").textContent = `${hhmm(s.start)} – ${hhmm(s.end)}`;
   $("dMinutes").textContent = fmtMin(s.minutes);
+  // Цена остановки в изделиях: минуты простоя / идеальное время изделия (как в ленте потерь).
+  $("dPieces").textContent = report ? `≈ ${num(s.minutes * 60 / report.output.ideal_piece_s)} изд. недоделано` : "";
   const details = s.ai ? JSON.parse(s.ai.details_json) : {};
   $("dMessage").innerHTML = s.messages.length
     ? s.messages.map((m) => `${esc(m.message)}<span class="meta">${hhmm(m.time)}:${m.time.slice(17, 19)} · ${esc(m.record_id)}</span>`).join("")
@@ -511,10 +562,15 @@ $("emuStart").addEventListener("click", async () => {
 $("openLive").addEventListener("click", () => { if (liveShift) { currentShift = liveShift; $("shiftSelect").value = liveShift; showTab("shift"); } });
 
 /* ===================== импорт ===================== */
+$("importFiles").addEventListener("change", () => {
+  const n = $("importFiles").files.length;
+  $("importPicked").textContent = n ? `${n} ${plural(n, "файл", "файла", "файлов")}: ${[...$("importFiles").files].map((f) => f.name).join(", ")}` : "Выбрать файлы";
+});
 $("importForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const files = $("importFiles").files;
-  if (!files.length) return;
+  $("importResult").hidden = false;
+  if (!files.length) { $("importResult").textContent = "Сначала выберите CSV-файлы."; return; }
   const fd = new FormData();
   [...files].forEach((f) => fd.append("files", f));
   $("importResult").textContent = "Загрузка…";

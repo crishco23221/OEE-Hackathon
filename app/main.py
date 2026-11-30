@@ -5,6 +5,8 @@
 from __future__ import annotations
 
 import asyncio
+import csv
+import re
 import sqlite3
 import threading
 from contextlib import asynccontextmanager
@@ -19,7 +21,7 @@ from pydantic import BaseModel, Field
 from . import config, db
 from .analysis import analyze_shift
 from .classifier import get_model
-from .importer import ORDER, import_directory, import_tables
+from .importer import ORDER, decode_csv, import_directory, import_tables
 from .live import broker, ingest, sse_format
 from .oee import compute
 from .reports import daily_summary
@@ -175,9 +177,10 @@ async def import_csv(request: Request, files: list[UploadFile] = File(...)) -> d
     _require_admin(request)
     sources, skipped = {}, []
     for f in files:
-        name = Path(f.filename or "").stem
+        # «States.csv», «states (1).csv», «states - копия.csv» → states
+        name = re.split(r"[\s(]", Path(f.filename or "").stem.strip().lower(), maxsplit=1)[0]
         if name in ORDER:
-            sources[name] = (await f.read()).decode("utf-8-sig")
+            sources[name] = decode_csv(await f.read())
         else:
             skipped.append(f.filename)
     conn = _conn(request)
@@ -191,6 +194,8 @@ async def import_csv(request: Request, files: list[UploadFile] = File(...)) -> d
 
 @app.post("/api/events")
 async def post_event(request: Request) -> dict:
+    if config.EVENTS_TOKEN and request.headers.get("X-Events-Token") != config.EVENTS_TOKEN:
+        raise HTTPException(401, "Нужен ключ шлюза станка в заголовке X-Events-Token")
     ev = await request.json()
     try:
         with _lock:
@@ -216,9 +221,12 @@ def start_emulator(body: EmulatorRun, request: Request) -> dict:
     _require_admin(request)
     if _emulator_thread and _emulator_thread.is_alive():
         raise HTTPException(409, "Эмулятор уже работает — дождитесь конца смены")
-    data_dir = next((d for d in config.DATA_DIRS
-                     if (d / "shifts.csv").exists() and body.source_shift in (d / "shifts.csv").read_text("utf-8-sig")),
-                    None)
+    def has_shift(d: Path) -> bool:
+        f = d / "shifts.csv"
+        return f.exists() and any(row.get("shift_id") == body.source_shift
+                                  for row in csv.DictReader(decode_csv(f.read_bytes()).splitlines()))
+
+    data_dir = next((d for d in config.DATA_DIRS if has_shift(d)), None)
     if data_dir is None:
         raise HTTPException(404, f"Нет CSV для смены {body.source_shift}")
     live_id = f"{body.source_shift}-LIVE"
@@ -227,7 +235,8 @@ def start_emulator(body: EmulatorRun, request: Request) -> dict:
     # на хостинге внешний адрес идёт через прокси (https), а локальный порт — всегда доступен.
     port = request.scope.get("server", (None, 8000))[1]
     base_url = f"http://127.0.0.1:{port}"
-    _emulator_thread = threading.Thread(target=run, args=(base_url, events, body.speed, True), daemon=True)
+    _emulator_thread = threading.Thread(target=run, args=(base_url, events, body.speed, True, config.EVENTS_TOKEN),
+                                        daemon=True)
     _emulator_thread.start()
     return {"shift_id": live_id, "events": len(events), "speed": body.speed}
 

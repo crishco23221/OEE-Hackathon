@@ -4,33 +4,37 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Разбор смены ТПА</title>
-  <link rel="stylesheet" href="/static/style.css?v=6">
+  <meta name="description" content="Почему станок не выполнил план: OEE смены, потери выпуска и причины остановок">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23262c30'/%3E%3Crect x='6' y='18' width='5' height='8' fill='%232f8a57'/%3E%3Crect x='13.5' y='12' width='5' height='14' fill='%232f8a57'/%3E%3Crect x='21' y='7' width='5' height='19' fill='%23c8392b'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Oswald:wght@500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css?v=7">
 </head>
 <body>
 <header class="topbar">
-  <div class="brand">
-    <span class="logo">OEE</span>
-    <div>
-      <div class="brand-title">Разбор смены ТПА</div>
-      <div class="brand-sub">Почему станок не выполнил план</div>
-    </div>
-  </div>
-  <nav class="tabs" role="tablist">
+  <a class="brand" href="/" aria-label="На главную">
+    <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="6"/><rect class="g" x="6" y="18" width="5" height="8"/><rect class="g" x="13.5" y="12" width="5" height="14"/><rect class="r" x="21" y="7" width="5" height="19"/></svg>
+    <span><b>Разбор смены</b><small>литьё под давлением</small></span>
+  </a>
+  <nav class="tabs" role="tablist" aria-label="Разделы">
     <button class="tab active" data-tab="shift" role="tab">Смена</button>
     <button class="tab" data-tab="days" role="tab">По дням</button>
     <button class="tab" data-tab="live" role="tab">Живой поток</button>
     <button class="tab admin-only" data-tab="import" role="tab">Загрузка данных</button>
   </nav>
-  <label class="shift-picker">Смена
-    <select id="shiftSelect"></select>
-  </label>
-  <!-- Переключатель ролей вместо логина: для удобства жюри на этапе прототипа -->
-  <label class="role-picker">Роль
-    <select id="roleSelect">
-      <option value="master">Мастер</option>
-      <option value="admin">Администратор</option>
-    </select>
-  </label>
+  <div class="pickers">
+    <label class="picker">Смена
+      <select id="shiftSelect"></select>
+    </label>
+    <!-- Переключатель ролей вместо логина: для удобства жюри на этапе прототипа -->
+    <label class="picker role">Роль
+      <select id="roleSelect">
+        <option value="master">Мастер</option>
+        <option value="admin">Администратор</option>
+      </select>
+    </label>
+  </div>
 </header>
 
 <main>
@@ -38,135 +42,139 @@
   <section id="tab-shift" class="tabpanel">
     <div id="warnings"></div>
 
-    <div class="hero">
-      <div class="card plan">
-        <div class="card-label" id="shiftTitle">—</div>
-        <div class="plan-grid">
-          <div><span class="k">План годных</span><span class="v" id="kTarget">—</span></div>
-          <div><span class="k">Факт годных</span><span class="v" id="kGood">—</span></div>
-          <div class="bad"><span class="k">Недовыпуск</span><span class="v" id="kShort">—</span></div>
-          <div><span class="k">Брак</span><span class="v" id="kRejected">—</span></div>
-        </div>
-        <div class="attain"><div class="attain-bar"><i id="attainBar"></i></div><span id="attainText"></span></div>
+    <!-- Табло смены: план/факт и OEE формулой. Единственный тёмный блок страницы. -->
+    <section class="board" aria-label="Итоги смены">
+      <div class="board-head">
+        <h1 id="shiftTitle">—</h1>
+        <span id="shiftWhen" class="board-when"></span>
       </div>
-
-      <div class="card oee">
-        <div class="ring" id="oeeRing"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="ring-bg"/><circle cx="60" cy="60" r="52" class="ring-fg" id="ringFg"/></svg>
-          <div class="ring-text"><b id="kOee">—</b><span>OEE</span></div></div>
-        <div class="factors">
-          <div class="factor"><div class="f-head"><span>Доступность</span><b id="kA">—</b></div><div class="bar"><i id="bA"></i></div><small id="fA"></small></div>
-          <div class="factor"><div class="f-head"><span>Производительность</span><b id="kP">—</b></div><div class="bar"><i id="bP"></i></div><small id="fP"></small></div>
-          <div class="factor"><div class="f-head"><span>Качество</span><b id="kQ">—</b></div><div class="bar"><i id="bQ"></i></div><small id="fQ"></small></div>
-        </div>
+      <div class="board-figures">
+        <div class="fig fig-short"><span class="k" id="kShortLabel">Недовыпуск</span><span class="v" id="kShort">—</span><span class="u">изделий</span></div>
+        <div class="fig"><span class="k">План годных</span><span class="v" id="kTarget">—</span></div>
+        <div class="fig"><span class="k">Факт годных</span><span class="v" id="kGood">—</span></div>
+        <div class="fig"><span class="k">Брак</span><span class="v" id="kRejected">—</span></div>
       </div>
-    </div>
+      <div class="attain"><div class="attain-bar"><i id="attainBar"></i></div><span id="attainText"></span></div>
 
-    <div class="card">
-      <div class="card-head"><h2>Куда ушёл выпуск</h2><span class="hint">в изделиях, от теоретического максимума до годных</span></div>
-      <div id="waterfall" class="waterfall"></div>
-    </div>
+      <div class="equation" aria-label="OEE как произведение трёх составляющих">
+        <div class="term term-oee"><span class="k">OEE</span><span class="v" id="kOee">—</span></div>
+        <span class="op">=</span>
+        <div class="term"><span class="k">Доступность</span><span class="v" id="kA">—</span><small id="fA"></small></div>
+        <span class="op">×</span>
+        <div class="term"><span class="k">Производительность</span><span class="v" id="kP">—</span><small id="fP"></small></div>
+        <span class="op">×</span>
+        <div class="term"><span class="k">Качество</span><span class="v" id="kQ">—</span><small id="fQ"></small></div>
+      </div>
+    </section>
 
-    <div class="card">
-      <div class="card-head"><h2>Хронология смены</h2><span class="hint">нажмите на остановку, чтобы разобрать её</span></div>
+    <section class="panel">
+      <div class="panel-head"><h2>Куда ушёл выпуск</h2><span class="hint" id="lossesHint"></span></div>
+      <p class="insight" id="insight"></p>
+      <div id="lossTape" class="tape" role="img"></div>
+      <div id="lossList" class="loss-list"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h2>Хронология смены</h2><span class="hint">нажмите на красный отрезок, чтобы разобрать остановку</span></div>
       <div id="timeline" class="timeline"></div>
       <div class="legend">
         <span><i class="st-RUN"></i>Работа</span><span><i class="st-STOP"></i>Остановка</span>
         <span><i class="st-BREAK"></i>Перерыв</span><span><i class="st-NO_SIGNAL"></i>Нет связи</span>
       </div>
-    </div>
+    </section>
 
     <div class="grid2">
-      <div class="card">
-        <div class="card-head"><h2>Остановки</h2><span class="hint" id="stopsTotal"></span></div>
-        <table class="stops"><thead><tr><th>Время</th><th>Мин</th><th>Причина</th><th></th></tr></thead>
+      <section class="panel">
+        <div class="panel-head"><h2>Остановки</h2><span class="hint" id="stopsTotal"></span></div>
+        <table class="stops"><thead><tr><th>Время</th><th class="num">Мин</th><th>Причина</th><th></th></tr></thead>
           <tbody id="stopsBody"></tbody></table>
-      </div>
-      <div class="card">
-        <div class="card-head"><h2>Простой по причинам</h2><span class="hint">пересчитывается после решения мастера</span></div>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>Простой по причинам</h2><span class="hint">меняется после решения мастера</span></div>
         <div id="byCategory"></div>
-      </div>
+      </section>
     </div>
 
-    <div class="card">
-      <div class="card-head"><h2>Длительность циклов</h2><span class="hint" id="cyclesHint"></span></div>
+    <section class="panel">
+      <div class="panel-head"><h2>Длительность циклов</h2><span class="hint" id="cyclesHint"></span></div>
       <div id="cycleChart" class="cycle-chart"></div>
       <div id="slowSeries" class="slow-series"></div>
-    </div>
+    </section>
 
-    <details class="card calc">
-      <summary><h2>Как посчитан OEE</h2></summary>
+    <details class="panel calc">
+      <summary><h2>Как посчитан OEE</h2><span class="hint">все формулы с числами этой смены</span></summary>
       <div id="calcBody"></div>
     </details>
   </section>
 
   <!-- ===================== ПО ДНЯМ ===================== -->
   <section id="tab-days" class="tabpanel hidden">
-    <div class="card">
-      <div class="card-head">
+    <section class="panel">
+      <div class="panel-head">
         <h2>OEE по дням</h2>
-        <label class="hint days-filter">Станок
+        <label class="picker days-filter">Станок
           <select id="daysMachine"><option value="">Все станки</option></select></label>
       </div>
       <div id="daysChart" class="days-chart"></div>
-    </div>
+    </section>
     <div id="daysList"></div>
   </section>
 
   <!-- ===================== ЖИВОЙ ПОТОК ===================== -->
   <section id="tab-live" class="tabpanel hidden">
-    <div class="card master-only">
-      <p class="hint" style="margin:0">Здесь появляются события станка в реальном времени. Запустить эмулятор может администратор — переключите роль в шапке.</p>
-    </div>
-    <div class="card admin-only">
-      <div class="card-head"><h2>Эмулятор ТПА</h2><span class="hint">воспроизводит смену в ускоренном времени и передаёт события в систему</span></div>
+    <div class="note master-only">Здесь появляются события станка в реальном времени. Запустить эмулятор может администратор — переключите роль в шапке.</div>
+    <section class="panel admin-only">
+      <div class="panel-head"><h2>Эмулятор станка</h2><span class="hint">воспроизводит смену в ускоренном времени и передаёт события в систему, как настоящий станок</span></div>
       <div class="live-controls">
-        <label>Исходная смена <select id="emuShift"></select></label>
-        <label>Ускорение <select id="emuSpeed">
+        <label class="picker">Исходная смена <select id="emuShift"></select></label>
+        <label class="picker">Ускорение <select id="emuSpeed">
           <option value="60">×60 — 8 мин</option><option value="120" selected>×120 — 4 мин</option>
           <option value="240">×240 — 2 мин</option><option value="480">×480 — 1 мин</option></select></label>
         <button class="btn primary" id="emuStart">Запустить смену</button>
-        <span id="emuStatus" class="hint"></span>
       </div>
-      <p class="hint">Или из терминала: <code>python -m emulator.emulator --speed 120</code></p>
-    </div>
+      <p class="hint" id="emuStatus"></p>
+    </section>
     <div class="grid2">
-      <div class="card">
-        <div class="card-head"><h2 id="liveTitle">Показатели в реальном времени</h2><span class="hint" id="liveClock"></span></div>
+      <section class="panel">
+        <div class="panel-head"><h2 id="liveTitle">Показатели в реальном времени</h2><span class="hint" id="liveClock">ждём событий станка</span></div>
         <div class="live-kpis" id="liveKpis"></div>
         <div id="liveTimeline" class="timeline"></div>
         <button class="btn" id="openLive">Открыть разбор этой смены</button>
-      </div>
-      <div class="card">
-        <div class="card-head"><h2>Поступающие события</h2><span class="hint" id="evCount"></span></div>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>Поступающие события</h2><span class="hint" id="evCount"></span></div>
         <ol id="eventFeed" class="feed"></ol>
-      </div>
+      </section>
     </div>
   </section>
 
   <!-- ===================== ИМПОРТ ===================== -->
   <section id="tab-import" class="tabpanel hidden">
-    <div class="card">
-      <div class="card-head"><h2>Загрузка выгрузок цеха</h2></div>
-      <p>Выберите CSV-файлы смены (можно сразу все): <code>shifts</code>, <code>states</code>, <code>messages</code>,
+    <section class="panel">
+      <div class="panel-head"><h2>Загрузка выгрузок цеха</h2></div>
+      <p>Выберите CSV-файлы смены, можно все сразу: <code>shifts</code>, <code>states</code>, <code>messages</code>,
         <code>notes</code>, <code>quality</code>, <code>cycles</code>, <code>planned_breaks</code>.
-        Повторная загрузка обновляет данные и не стирает решения мастера.</p>
+        Подходят файлы, пересохранённые в Excel. Повторная загрузка обновляет данные и не стирает решения мастера.</p>
       <form id="importForm" class="import-form">
-        <input type="file" id="importFiles" accept=".csv" multiple>
+        <label class="file-drop">
+          <input type="file" id="importFiles" accept=".csv" multiple>
+          <span id="importPicked">Выбрать файлы</span>
+        </label>
         <button class="btn primary" type="submit">Загрузить</button>
       </form>
-      <pre id="importResult" class="import-result"></pre>
-    </div>
+      <pre id="importResult" class="import-result" hidden></pre>
+    </section>
   </section>
 </main>
 
 <!-- ===================== КАРТОЧКА ОСТАНОВКИ ===================== -->
 <div id="drawerBackdrop" class="backdrop hidden"></div>
-<aside id="drawer" class="drawer hidden" aria-label="Остановка">
+<aside id="drawer" class="drawer hidden" aria-label="Остановка" role="dialog">
   <button class="close" id="drawerClose" aria-label="Закрыть">×</button>
   <div class="drawer-head">
     <div class="hint">Остановка</div>
     <h2 id="dTime">—</h2>
-    <div class="duration"><b id="dMinutes">—</b> мин простоя</div>
+    <div class="duration"><b id="dMinutes">—</b> мин простоя <span id="dPieces"></span></div>
   </div>
   <div class="sources">
     <div class="src"><div class="src-label">Сообщение станка</div><div id="dMessage" class="src-text"></div><div id="dMsgAi" class="src-ai"></div></div>
@@ -176,13 +184,13 @@
   <div class="decide">
     <div class="src-label">Причина остановки</div>
     <div class="cat-buttons" id="dCats"></div>
-    <input id="dComment" type="text" maxlength="500" placeholder="Комментарий (необязательно)">
+    <input id="dComment" type="text" maxlength="500" placeholder="Комментарий, необязательно">
     <button class="btn primary wide" id="dSave">Сохранить решение</button>
-    <div id="dSaved" class="hint"></div>
+    <div id="dSaved" class="saved" aria-live="polite"></div>
   </div>
   <div class="history"><div class="src-label">История решений</div><ol id="dHistory"></ol></div>
 </aside>
 
-<script src="/static/app.js?v=6"></script>
+<script src="/static/app.js?v=7"></script>
 </body>
 </html>
