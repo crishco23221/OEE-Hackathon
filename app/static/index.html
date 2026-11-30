@@ -9,13 +9,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Oswald:wght@500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css?v=8">
+  <link rel="stylesheet" href="/static/style.css?v=10">
 </head>
 <body>
 <header class="topbar">
   <a class="brand" href="/" aria-label="На главную">
     <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="6"/><rect class="g" x="6" y="18" width="5" height="8"/><rect class="g" x="13.5" y="12" width="5" height="14"/><rect class="r" x="21" y="7" width="5" height="19"/></svg>
-    <span><b>Разбор смены</b><small>литьё под давлением</small></span>
+    <span><b>Разбор смены</b><small>термопластавтоматы</small></span>
   </a>
   <nav class="tabs" role="tablist" aria-label="Разделы">
     <button class="tab active" data-tab="shift" role="tab">Смена</button>
@@ -23,6 +23,8 @@
     <button class="tab" data-tab="live" role="tab">Живой поток</button>
     <button class="tab admin-only" data-tab="import" role="tab">Загрузка данных</button>
   </nav>
+  <!-- Видно только в режиме табло (?tv=1) -->
+  <div class="tv-bar"><span id="tvClock"></span><a id="tvExit" href="/">Выйти из режима табло</a></div>
   <div class="pickers">
     <label class="picker">Смена
       <select id="shiftSelect"></select>
@@ -47,7 +49,11 @@
       <div class="board-head">
         <h1 id="shiftTitle">—</h1>
         <span id="shiftWhen" class="board-when"></span>
-        <a class="board-export" id="exportShift" href="#" download>Скачать отчёт смены в Excel</a>
+        <div class="board-actions">
+          <a class="board-export" id="exportShift" href="#" download>Скачать отчёт смены в Excel</a>
+          <!-- Режим табло для телевизора в цеху: крупные цифры, часы, обновляется сам -->
+          <a class="board-export" id="tvLink" href="#" target="_blank" rel="noopener">Табло для цеха</a>
+        </div>
       </div>
       <div class="board-figures">
         <div class="fig fig-short"><span class="k" id="kShortLabel">Недовыпуск</span><span class="v" id="kShort">—</span><span class="u">изделий</span></div>
@@ -68,14 +74,25 @@
       </div>
     </section>
 
-    <section class="panel">
+    <section class="panel" id="lossPanel">
       <div class="panel-head"><h2>Куда ушёл выпуск</h2><span class="hint" id="lossesHint"></span></div>
       <p class="insight" id="insight"></p>
       <div id="lossTape" class="tape" role="img"></div>
       <div id="lossList" class="loss-list"></div>
     </section>
 
-    <section class="panel">
+    <!-- «Что, если»: тренажёр плана. Расчёт и пути к плану — app/whatif.py, ползунки пересчитывают те же формулы здесь. -->
+    <section class="panel whatif" id="whatifPanel">
+      <div class="panel-head"><h2>Что, если…</h2><span class="hint">двигайте ползунки — сколько годных было бы, если убрать часть потерь</span></div>
+      <div class="wi-top">
+        <div class="wi-result" id="wiResult" aria-live="polite"></div>
+        <div class="wi-routes" id="wiRoutes"></div>
+      </div>
+      <div class="wi-levers" id="wiLevers"></div>
+      <button class="btn" id="wiReset" type="button">Сбросить</button>
+    </section>
+
+    <section class="panel" id="timelinePanel">
       <div class="panel-head"><h2>Хронология смены</h2><span class="hint">нажмите на красный отрезок, чтобы разобрать остановку</span></div>
       <div id="timeline" class="timeline"></div>
       <div class="legend">
@@ -193,6 +210,6 @@
   <div class="history"><div class="src-label">История решений</div><ol id="dHistory"></ol></div>
 </aside>
 
-<script src="/static/app.js?v=10"></script>
+<script src="/static/app.js?v=12"></script>
 </body>
 </html>

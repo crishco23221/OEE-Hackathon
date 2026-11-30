@@ -61,6 +61,12 @@ async function api(path, opts = {}) {
   return r.json();
 }
 
+/* Режим табло для цеха (?tv=1): только табло, потери и хронология, крупно, для телевизора у станков.
+ * Обновляется сам: события станка приходят потоком (SSE), плюс полный пересчёт раз в 30 секунд.
+ * Без ?shift= показывает идущую сейчас смену из живого потока, а когда начинается новая — переключается на неё. */
+const TV = new URLSearchParams(location.search).get("tv") === "1";
+if (TV) document.body.classList.add("tv");
+
 let report = null;        // текущий отчёт по смене
 let currentShift = null;
 let openStopId = null;
@@ -179,7 +185,8 @@ $("shiftSelect").addEventListener("change", (e) => loadShift(e.target.value));
 async function loadShift(id) {
   currentShift = id;
   if ($("shiftSelect").value !== id) $("shiftSelect").value = id;
-  history.replaceState(null, "", "?shift=" + encodeURIComponent(id));
+  history.replaceState(null, "", "?" + (TV ? "tv=1&" : "") + "shift=" + encodeURIComponent(id));
+  $("tvLink").href = "/?tv=1&shift=" + encodeURIComponent(id);
   // Отчёт смены в Excel (app/export.py): итоги с формулами OEE, потери, остановки, медленные циклы.
   $("exportShift").href = "/api/shifts/" + encodeURIComponent(id) + "/export.xlsx";
   report = await api("/api/shifts/" + encodeURIComponent(id));
@@ -231,6 +238,7 @@ function renderShift(r) {
   $("fQ").textContent = `${num(o.good)} годных из ${num(o.produced)}`;
 
   renderLosses(r);
+  renderWhatif(r);
   renderTimeline($("timeline"), r, true);
   renderStops(r);
   renderCategories(r);
@@ -279,6 +287,102 @@ function renderLosses(r) {
 
   $("insight").innerHTML = insightText(r, stopCats);
 }
+
+/* ===================== что, если =====================
+ * Данные: r.whatif ← app/whatif.py, build(). base — исходные числа модели, levers — рычаги потерь
+ * (минуты остановок по причинам, доля устранённых замедлений и брака), routes — пути к плану.
+ * Формулы те же, что на сервере (и что в OEE), только с «исправленными» исходными числами:
+ *   работа' = работа + возвращённые минуты; P' = P + (1 − P) × s; брак' = брак × (1 − b);
+ *   годные' = работа' × 60 / идеальное время изделия × P' × (1 − брак');  OEE' = работа' / (работа + остановки) × P' × (1 − брак').
+ * Без изменений получаются ровно фактические числа (S01: 1 368 годных, OEE 76 %). */
+let wi = null, wiShift = null, wiAmounts = {}, wiRoute = null;
+let wiPendingRoute = new URLSearchParams(location.search).get("route");
+
+function wiSimulate(a) {
+  const b = wi.base;
+  const stop = wi.levers.filter((lv) => lv.kind === "stop").reduce((sum, lv) => sum + (a[lv.id] || 0), 0);
+  const run = b.run + stop;
+  const p = b.p < 1 ? b.p + (1 - b.p) * (a.speed || 0) / 100 : b.p;
+  const reject = b.reject * (1 - (a.quality || 0) / 100);
+  return { good: run * 60 / b.piece_s * p * (1 - reject), oee: run / b.observed * p * (1 - reject) };
+}
+
+function wiStepText(lv, amount) {
+  if (lv.kind === "stop") return amount >= lv.max ? `${lv.label.toLowerCase()} — убрать целиком (${fmtMin(lv.max)} мин)`
+                                                  : `${lv.label.toLowerCase()} — сократить на ${fmtMin(amount)} мин`;
+  if (lv.kind === "speed") return `медленные циклы — ускорить ${amount} %`;
+  return `брак — снизить на ${amount} %`;
+}
+
+function renderWhatif(r) {
+  wi = r.whatif;
+  $("whatifPanel").classList.toggle("hidden", !wi || !wi.levers.length);
+  if (!wi || !wi.levers.length) return;
+  if (wiShift !== r.shift.shift_id) { wiAmounts = {}; wiRoute = null; wiShift = r.shift.shift_id; }
+
+  $("wiLevers").innerHTML = wi.levers.map((lv) => {
+    const color = lv.kind === "stop" ? CAT[lv.id.slice(5)]?.color : lv.kind === "speed" ? "#e39b8f" : "var(--stop)";
+    const step = lv.kind === "stop" ? 1 : 5;
+    const hint = lv.kind === "stop" ? `${fmtMin(lv.max)} мин простоя` : lv.hint;
+    return `<label class="wi-lever">
+      <span class="wi-name"><i class="sw" style="background:${color}"></i>${esc(lv.label)}<small>${esc(hint)} · до +${num(lv.gain)} изд.</small></span>
+      <input type="range" min="0" max="${lv.max}" step="${step}" value="${wiAmounts[lv.id] || 0}" data-id="${esc(lv.id)}" style="--c:${color}">
+      <output data-for="${esc(lv.id)}"></output></label>`;
+  }).join("");
+  $("wiLevers").querySelectorAll("input").forEach((inp) => inp.addEventListener("input", () => {
+    wiAmounts[inp.dataset.id] = Number(inp.value); wiRoute = null; updateWhatif();
+  }));
+
+  const byId = Object.fromEntries(wi.levers.map((lv) => [lv.id, lv]));
+  let routes = "";
+  if (wi.current_good >= wi.target) {
+    routes = `<p class="wi-note">План выполнен. Ползунки покажут резерв: сколько ещё можно было выпустить.</p>`;
+  } else if (!wi.reachable) {
+    const ns = r.time.no_signal_minutes;
+    routes = `<p class="wi-note attn">Даже без всех потерь план недостижим: максимум ${num(wi.best_good)} годных из ${num(wi.target)}.` +
+      (ns ? ` ${fmtMin(ns)} мин станок был без связи — что происходило в это время, неизвестно; сначала нужно восстановить данные.` : "") + `</p>`;
+  } else {
+    routes = `<div class="wi-routes-head">${wi.routes.length > 1 ? "Пути" : "Путь"} к плану — нажмите, чтобы примерить:</div>` +
+      wi.routes.map((rt, i) => `<button type="button" class="wi-route" data-i="${i}">
+        <b>${esc(rt.title)}</b><span>${rt.steps.map((st) => esc(wiStepText(byId[st.id], st.amount))).join("; ")}</span></button>`).join("");
+  }
+  $("wiRoutes").innerHTML = routes;
+  $("wiRoutes").querySelectorAll(".wi-route").forEach((btn) => btn.addEventListener("click", () => {
+    const rt = wi.routes[Number(btn.dataset.i)];
+    wiAmounts = Object.fromEntries(rt.steps.map((st) => [st.id, st.amount])); wiRoute = Number(btn.dataset.i);
+    $("wiLevers").querySelectorAll("input").forEach((inp) => { inp.value = wiAmounts[inp.dataset.id] || 0; });
+    updateWhatif();
+  }));
+  // Прямая ссылка ?route=1 сразу примеряет первый путь к плану (удобно для показа).
+  const routeParam = wiPendingRoute;   // loadShift уже переписал адрес, поэтому параметр запомнен при загрузке
+  wiPendingRoute = null;
+  const btn = routeParam && $("wiRoutes").querySelector(`.wi-route[data-i="${Number(routeParam) - 1}"]`);
+  if (btn) { btn.click(); return; }
+  updateWhatif();
+}
+
+function updateWhatif() {
+  const base = wiSimulate({}), now = wiSimulate(wiAmounts);
+  const gain = now.good - base.good, target = wi.target, max = wi.base.observed * 60 / wi.base.piece_s;
+  const met = now.good >= target - 0.5, changed = gain >= 0.5;
+  const diff = Math.round(now.good - target);
+  $("wiResult").innerHTML = `
+    <div class="wi-fig"><span class="k">Годных</span><b>${num(base.good)}${changed ? ` → <em>${num(now.good)}</em>` : ""}</b><small>план ${num(target)}</small></div>
+    <div class="wi-fig"><span class="k">OEE</span><b>${pct(base.oee, 0)}${changed ? ` → <em>${pct(now.oee, 0)}</em>` : ""}</b><small>${changed ? `+${num(gain)} изделий` : "без изменений"}</small></div>
+    <div class="wi-status ${met ? "met" : ""}">${met ? (diff > 0 ? `План выполнен, +${num(diff)} сверх` : "План выполнен") : `До плана не хватает ${num(-diff)}`}</div>
+    <div class="wi-bar"><i style="width:${Math.min(100, base.good / max * 100)}%"></i><i class="add" style="width:${Math.min(100, gain / max * 100)}%"></i>
+      <span style="left:${Math.min(100, target / max * 100)}%"></span></div>`;
+  $("wiLevers").querySelectorAll("output").forEach((out) => {
+    const lv = wi.levers.find((x) => x.id === out.dataset.for), v = wiAmounts[lv.id] || 0;
+    out.textContent = !v ? "—" : lv.kind === "stop" ? `−${fmtMin(v)} мин` : `−${v} %`;
+  });
+  $("wiRoutes").querySelectorAll(".wi-route").forEach((b) => b.classList.toggle("active", Number(b.dataset.i) === wiRoute));
+}
+$("wiReset").addEventListener("click", () => {
+  wiAmounts = {}; wiRoute = null;
+  $("wiLevers").querySelectorAll("input").forEach((inp) => { inp.value = 0; });
+  updateWhatif();
+});
 
 /* Одна-две фразы для мастера: что сильнее всего помешало плану и какая остановка самая дорогая.
  * «Закрыло бы недовыпуск»: изделия за время простоя × фактические производительность и качество
@@ -503,7 +607,11 @@ es.onmessage = (m) => {
 };
 
 function onLiveEvent(ev) {
-  if (ev.type === "shift_start") { liveShift = ev.shift_id; evCount = 0; $("eventFeed").innerHTML = ""; loadShiftList(currentShift); }
+  if (ev.type === "shift_start") {
+    liveShift = ev.shift_id; evCount = 0; $("eventFeed").innerHTML = "";
+    // Табло без закреплённой смены переключается на новую идущую смену.
+    loadShiftList(TV && !q.get("shift") ? ev.shift_id : currentShift);
+  }
   liveShift = liveShift || ev.shift_id;
   evCount++;
   $("evCount").textContent = `${evCount} событий`;
@@ -596,3 +704,18 @@ loadShiftList().then(() => {
   if (q.get("tab") && document.querySelector(`.tab[data-tab="${q.get("tab")}"]`)) showTab(q.get("tab"));
   if (q.get("stop")) openStop(q.get("stop"));
 });
+
+if (TV) {
+  const tick = () => {
+    const now = new Date();
+    $("tvClock").textContent = now.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) +
+      (report ? ` · данные на ${report.in_progress ? hhmm(report.as_of) : "конец смены"}` : "");
+  };
+  tick(); setInterval(tick, 1000);
+  setInterval(() => { if (currentShift) loadShift(currentShift); }, 30000);
+  // Без ?shift= — показать последнюю живую смену, если она есть.
+  if (!q.get("shift")) api("/api/shifts").then((list) => {
+    const live = list.filter((s) => s.source === "live").sort((a, b) => b.start.localeCompare(a.start))[0];
+    if (live) loadShift(live.shift_id);
+  });
+}

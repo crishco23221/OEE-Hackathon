@@ -20,7 +20,7 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import datetime
 
-from . import config
+from . import config, whatif
 from .matching import match_stops
 from .repository import ShiftData
 from .timeutil import overlap_seconds, parse_ts
@@ -178,7 +178,7 @@ def compute(data: ShiftData, as_of: datetime | None = None) -> dict:
         "quality": rejected,
     }
 
-    return {
+    rep = {
         "shift": shift,
         "in_progress": in_progress,
         "as_of": horizon.isoformat(),
@@ -219,3 +219,6 @@ def compute(data: ShiftData, as_of: datetime | None = None) -> dict:
         "cycle_durations": [[c["end"], c["duration_s"]] for c in data.cycles],
         "warnings": warnings,
     }
+    # «Что, если»: рычаги потерь и минимальный рецепт выполнения плана (app/whatif.py)
+    rep["whatif"] = whatif.build(rep)
+    return rep

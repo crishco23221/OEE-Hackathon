@@ -90,8 +90,10 @@ main { max-width: 1240px; margin: 0 auto; padding: 20px 20px 64px; }
 
 /* ---------- табло смены ---------- */
 .board { background: var(--board); color: var(--board-ink); border-radius: 10px; padding: 22px 26px 20px; margin-bottom: 16px; box-shadow: var(--shadow); }
-.board-export { margin-left: auto; color: var(--board-ink); font-size: 13.5px; font-weight: 600; text-decoration: none; border: 1px solid #56636a; border-radius: 6px; padding: 6px 12px; white-space: nowrap; }
-.board-export::before { content: "↓ "; }
+.board-actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+.board-export { color: var(--board-ink); font-size: 13.5px; font-weight: 600; text-decoration: none; border: 1px solid #56636a; border-radius: 6px; padding: 6px 12px; white-space: nowrap; }
+#exportShift::before { content: "↓ "; }
+#tvLink::before { content: "▣ "; }
 .board-export:hover { background: #2f383d; border-color: var(--board-muted); }
 .board-head { display: flex; align-items: baseline; gap: 6px 16px; flex-wrap: wrap; margin-bottom: 18px; }
 .board-head h1 { font-size: 20px; font-weight: 600; }
@@ -134,6 +136,38 @@ main { max-width: 1240px; margin: 0 auto; padding: 20px 20px 64px; }
 .loss .name { font-size: 14px; }
 .loss .pcs { display: block; font-family: var(--font-figure); font-size: 26px; font-weight: 500; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .loss .why { font-size: 12.5px; color: var(--muted); }
+
+/* ---------- что, если ---------- */
+.wi-top { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 18px 28px; margin-bottom: 18px; }
+.wi-result { display: grid; grid-template-columns: auto auto 1fr; gap: 6px 26px; align-items: end; align-content: start; }
+.wi-fig .k { display: block; font-size: 12.5px; color: var(--muted); }
+.wi-fig b { display: block; font-family: var(--font-figure); font-weight: 500; font-size: 32px; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wi-fig em { font-style: normal; color: var(--run); }
+.wi-fig small { font-size: 12.5px; color: var(--muted); }
+.wi-status { justify-self: start; align-self: center; white-space: nowrap; padding: 6px 12px; border-radius: 6px; font-weight: 600; font-size: 14px;
+  background: #fbe3df; color: #8a2016; border: 1px solid #e7a59c; }
+.wi-status.met { background: #dcefe3; color: #1d5c39; border-color: #8fc6a4; }
+.wi-bar { grid-column: 1 / -1; position: relative; display: flex; height: 14px; background: var(--rule-soft); border-radius: 3px; margin-top: 10px; }
+.wi-bar i { display: block; height: 100%; background: var(--run); transition: width .25s; }
+.wi-bar i:first-child { border-radius: 3px 0 0 3px; }
+.wi-bar i.add { background: repeating-linear-gradient(-45deg, var(--run) 0 5px, #79c497 5px 10px); }
+.wi-bar span { position: absolute; top: -5px; bottom: -5px; border-left: 2px solid var(--ink); }
+.wi-routes-head { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+.wi-route { display: block; width: 100%; text-align: left; font: inherit; font-size: 14px; color: var(--ink); cursor: pointer;
+  background: var(--panel); border: 1px solid var(--rule); border-left: 4px solid var(--run); border-radius: 6px; padding: 8px 12px; margin-bottom: 6px; }
+.wi-route b { display: block; font-size: 14px; }
+.wi-route span { color: var(--muted); font-size: 13px; }
+.wi-route:hover { background: var(--panel-sunk); }
+.wi-route.active { background: #dcefe3; border-color: var(--run); box-shadow: inset 0 0 0 1px var(--run); }
+.wi-note { font-size: 14px; margin: 0; }
+.wi-note.attn { background: var(--signal-bg); color: var(--signal-ink); border-left: 4px solid var(--signal); padding: 8px 12px; border-radius: 4px; }
+.wi-levers { display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 4px 28px; border-top: 1px solid var(--rule-soft); padding-top: 12px; margin-bottom: 12px; }
+.wi-lever { display: grid; grid-template-columns: minmax(0, 1fr) 170px 64px; align-items: center; gap: 12px; padding: 6px 0; cursor: pointer; }
+.wi-name { font-size: 14px; min-width: 0; }
+.wi-name small { display: block; font-size: 12px; color: var(--muted); }
+.wi-lever .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 7px; }
+.wi-lever input { width: 100%; accent-color: var(--board); }
+.wi-lever output { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; font-size: 14px; }
 
 /* ---------- хронология ---------- */
 .timeline { position: relative; height: 44px; border-radius: 4px; background: var(--rule-soft); margin-bottom: 28px; }
@@ -264,6 +298,33 @@ tr.row:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 .file-drop:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
 .import-result { background: var(--rule-soft); border-radius: 6px; padding: 12px 14px; font: 13px/1.5 var(--font); white-space: pre-wrap; margin: 0; }
 
+/* ---------- режим табло для цеха (?tv=1) ---------- */
+.tv-bar { display: none; }
+body.tv { background: #0f1315; }
+body.tv .tabs, body.tv .pickers, body.tv .board-actions, body.tv .backdrop, body.tv .drawer,
+body.tv #tab-shift > :not(.board):not(#lossPanel):not(#timelinePanel):not(#warnings),
+body.tv #lossPanel .panel-head .hint, body.tv #timelinePanel .panel-head .hint { display: none !important; }
+body.tv .tv-bar { display: flex; margin-left: auto; align-items: center; gap: 24px; }
+body.tv #tvClock { font-family: var(--font-figure); font-size: 30px; font-variant-numeric: tabular-nums; }
+body.tv #tvExit { color: var(--board-muted); font-size: 13px; }
+body.tv main { max-width: none; padding: 20px 32px 32px; }
+body.tv .board { padding: 22px 36px; }
+body.tv .board-head { margin-bottom: 10px; }
+body.tv .board-head h1 { font-size: 30px; }
+body.tv .board-when { font-size: 18px; }
+body.tv .board .k { font-size: 17px; }
+body.tv .fig .v { font-size: 84px; }
+body.tv .fig-short .v { font-size: 128px; }
+body.tv .attain { font-size: 17px; } body.tv .attain-bar { height: 10px; max-width: none; }
+body.tv .term .v { font-size: 54px; } body.tv .term-oee .v { font-size: 74px; }
+body.tv .term small { font-size: 15px; } body.tv .op { font-size: 48px; padding-top: 26px; }
+body.tv .panel h2 { font-size: 24px; }
+body.tv .insight { font-size: 22px; max-width: none; }
+body.tv .tape { height: 64px; }
+body.tv .loss .name { font-size: 17px; } body.tv .loss .pcs { font-size: 40px; } body.tv .loss .why { font-size: 15px; }
+body.tv .timeline { height: 72px; } body.tv .seg { pointer-events: none; }
+body.tv .tick { font-size: 15px; } body.tv .legend { font-size: 16px; }
+
 /* ---------- планшет ---------- */
 @media (max-width: 980px) {
   .topbar { position: static; gap: 10px 16px; }
@@ -271,6 +332,7 @@ tr.row:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
   .picker { flex: 1; } .picker select { flex: 1; max-width: none; width: 100%; }
   .picker.role { flex: 0 1 220px; }
   .grid2 { grid-template-columns: 1fr; }
+  .wi-top { grid-template-columns: 1fr; }
   .board-figures { grid-template-columns: 1fr 1fr 1fr; }
   .fig-short { grid-column: 1 / -1; }
   .live-kpis { grid-template-columns: 1fr 1fr; }
@@ -291,7 +353,7 @@ tr.row:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
   .panel { padding: 16px 14px; }
   .board { padding: 18px 16px 16px; border-radius: 8px; }
   .board-head h1 { font-size: 17px; }
-  .board-export { margin-left: 0; }
+  .board-actions { margin-left: 0; }
   #exportDays { width: 100%; text-align: center; }
   .fig .v { font-size: 36px; }
   .fig-short .v { font-size: 60px; }
@@ -305,6 +367,13 @@ tr.row:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
   .tape { height: 34px; }
   .tape-plan span { font-size: 11px; }
   .loss-list { grid-template-columns: 1fr 1fr; }
+  .wi-top { grid-template-columns: 1fr; }
+  .wi-result { grid-template-columns: 1fr 1fr; }
+  .wi-status { grid-column: 1 / -1; }
+  .wi-fig b { font-size: 26px; }
+  .wi-levers { grid-template-columns: 1fr; }
+  .wi-lever { grid-template-columns: 1fr 64px; }
+  .wi-lever input { grid-column: 1 / -1; grid-row: 2; }
   .stops th:last-child, .stops td:last-child { display: none; }   /* строка и так нажимается целиком */
   .stops td, .stops th { padding: 10px 4px; }
   .stops td:nth-child(3) { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
