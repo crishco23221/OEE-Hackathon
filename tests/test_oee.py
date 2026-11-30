@@ -200,3 +200,39 @@ def test_shift_without_output_data_and_impossible_speed(client):
     z2 = client.get("/api/shifts/Z2").json()
     assert z2["oee"]["performance"] == pytest.approx(1.1)
     assert any("Производительность 110%" in w for w in z2["warnings"])
+
+
+def test_note_covering_two_stops_shown_at_both(client):
+    """Заметка, перекрывающая две остановки, видна у обеих. Основная - где пересечение больше;
+    у остановки без своей заметки ИИ берёт эту заметку, а не остаётся вовсе без слов мастера."""
+    A = {"X-Role": "admin"}
+    shifts = ("machine_id,shift_id,product,start,end,planned_seconds,ideal_cycle_s,active_cavities,target_good\n"
+              "TPA-09,Z3,Корпус,2026-12-02T08:00:00+05:00,2026-12-02T10:00:00+05:00,7200,30,2,400\n")
+    states = ("machine_id,shift_id,record_id,start,end,state\n"
+              "TPA-09,Z3,Z3-R0,2026-12-02T08:00:00+05:00,2026-12-02T09:00:00+05:00,RUN\n"
+              "TPA-09,Z3,Z3-D0,2026-12-02T09:00:00+05:00,2026-12-02T09:10:00+05:00,STOP\n"
+              "TPA-09,Z3,Z3-R1,2026-12-02T09:10:00+05:00,2026-12-02T09:20:00+05:00,RUN\n"
+              "TPA-09,Z3,Z3-D1,2026-12-02T09:20:00+05:00,2026-12-02T09:40:00+05:00,STOP\n"
+              "TPA-09,Z3,Z3-R2,2026-12-02T09:40:00+05:00,2026-12-02T10:00:00+05:00,RUN\n")
+    notes = ("machine_id,shift_id,record_id,start,end,comment\n"
+             "TPA-09,Z3,Z3-N0,2026-12-02T09:05:00+05:00,2026-12-02T09:35:00+05:00,\"Ждали гранулу, бункер пустой\"\n")
+    r = client.post("/api/import", headers=A, files=[("files", ("shifts.csv", shifts.encode(), "text/csv")),
+                                                     ("files", ("states.csv", states.encode(), "text/csv")),
+                                                     ("files", ("notes.csv", notes.encode(), "text/csv"))]).json()
+    assert r["errors"] == []
+    stops = {s["record_id"]: s for s in client.get("/api/shifts/Z3").json()["stops"]}
+    d0, d1 = stops["Z3-D0"], stops["Z3-D1"]
+    assert [n["record_id"] for n in d0["notes"]] == [n["record_id"] for n in d1["notes"]] == ["Z3-N0"]
+    assert d1["notes"][0]["primary"] and not d0["notes"][0]["primary"] and d0["notes"][0]["shared"]
+    assert d0["ai"]["category"] == d1["ai"]["category"] == "material"     # обе остановки - ожидание сырья
+
+
+def test_other_design_same_page(client):
+    """Другой дизайн: /dark и /light - та же страница с файлом темы поверх основного оформления."""
+    main = client.get("/").text
+    for theme in ("dark", "light"):
+        html = client.get(f"/{theme}").text
+        assert f'/static/themes/{theme}.css' in html and f'class="theme-{theme}"' in html
+        assert html.count('id="') == main.count('id="')                  # разметка та же
+        assert client.get(f"/static/themes/{theme}.css").status_code == 200
+    assert client.get("/nope").status_code == 404

@@ -235,7 +235,22 @@ function renderDaysChart(days) {
     c.addEventListener("click", () => document.getElementById("day-" + c.dataset.date)?.scrollIntoView({ behavior: "smooth" })));
 }
 
+/* Итог периода для руководителя: Σ недовыпусков смен, в среднем на смену станка и в пересчёте на год
+ * (2 смены в день × 250 рабочих дней = 500 смен на один станок). В тенге - по цене изделия. */
+const SHIFTS_PER_YEAR = 500;
+function renderDaysMoney(days) {
+  const n = days.reduce((a, d) => a + d.shifts.length, 0);
+  const total = days.reduce((a, d) => a + (d.shortfall || 0), 0);
+  if (!n) { $("daysMoney").innerHTML = ""; return; }
+  const perShift = total / n;
+  $("daysMoney").innerHTML = `
+    <div><span>Недовыпуск за период</span><b>${lossStr(total)}</b><small>${n} ${plural(n, "смена", "смены", "смен")}, ${days.length} ${plural(days.length, "день", "дня", "дней")}</small></div>
+    <div><span>В среднем на смену станка</span><b>${lossStr(perShift)}</b><small>${unit === "kzt" ? `${num(perShift)} изд. × ${num(piecePrice())} ₸` : "план - годные"}</small></div>
+    <div class="key"><span>Если так весь год, на один станок</span><b>${lossStr(perShift * SHIFTS_PER_YEAR)}</b><small>2 смены в день, 250 рабочих дней</small></div>`;
+}
+
 function renderDayCards(days) {
+  renderDaysMoney(days);
   $("daysList").innerHTML = days.map((d) => {
     const total = Object.values(d.downtime).reduce((a, b) => a + b, 0) || 1;
     const stack = Object.entries(d.downtime).map(([c, m]) =>
@@ -293,7 +308,7 @@ async function loadShift(id) {
   currentShift = id;
   if ($("shiftSelect").value !== id) $("shiftSelect").value = id;
   history.replaceState(null, "", "?" + (TV ? "tv=1&" : "") + "shift=" + encodeURIComponent(id));
-  $("tvLink").href = "/?tv=1&shift=" + encodeURIComponent(id);
+  $("tvLink").href = location.pathname + "?tv=1&shift=" + encodeURIComponent(id);   // в той же теме оформления
   // Отчёт смены в Excel (app/export.py): итоги с формулами OEE, потери, остановки, медленные циклы.
   updateExportLink();
   report = await api("/api/shifts/" + encodeURIComponent(id));
@@ -481,7 +496,7 @@ function updateWhatif() {
   const diff = Math.round(now.good - target);
   $("wiResult").innerHTML = `
     <div class="wi-fig"><span class="k">Годных</span><b>${num(base.good)}${changed ? ` → <em>${num(now.good)}</em>` : ""}</b><small>план ${num(target)}</small></div>
-    <div class="wi-fig"><span class="k">OEE</span><b>${pct(base.oee, 0)}${changed ? ` → <em>${pct(now.oee, 0)}</em>` : ""}</b><small>${changed ? `+${lossStr(gain)}` : "без изменений"}</small></div>
+    <div class="wi-fig"><span class="k">OEE</span><b>${pct(base.oee, 0)}${changed ? ` → <em>${pct(now.oee, 0)}</em>` : ""}</b><small>${changed ? `+${lossStr(gain)} за смену${unit === "kzt" ? `, ≈ ${tenge(gain * SHIFTS_PER_YEAR)} ₸ в год` : ""}` : "без изменений"}</small></div>
     <div class="wi-status ${met ? "met" : ""}">${met ? (diff > 0 ? `План выполнен, +${num(diff)} сверх` : "План выполнен") : `До плана не хватает ${num(-diff)}`}</div>
     <div class="wi-bar"><i style="width:${Math.min(100, base.good / max * 100)}%"></i><i class="add" style="width:${Math.min(100, gain / max * 100)}%"></i>
       <span style="left:${Math.min(100, target / max * 100)}%"></span></div>`;
@@ -513,7 +528,7 @@ function insightText(r, stopCats) {
     ? `План не выполнен на <b>${pcsWord(o.shortfall)}${unit === "kzt" ? ` = ${tenge(o.shortfall)} ₸` : ""}</b>. `
     : `План выполнен: ${num(o.good)} годных при плане ${num(o.target_good)}. `;
   // Масштаб для руководителя: если такие смены повторяются, 2 смены в день × 250 рабочих дней = 500 смен в год.
-  if (unit === "kzt" && o.shortfall) text += `Если так проходит каждая смена, это около <b>${tenge(o.shortfall * 500)} ₸ в год</b> (2 смены в день, 250 рабочих дней). `;
+  if (unit === "kzt" && o.shortfall) text += `Если так проходит каждая смена, это около <b>${tenge(o.shortfall * SHIFTS_PER_YEAR)} ₸ в год</b> (2 смены в день, 250 рабочих дней). `;
   if (topV >= 0.5) text += `Больше всего выпуска забрали <b>${topName} - ${lossStr(topV)}</b>`;
   if (topName === "остановки" && stopCats.length) {
     text += ` (${stopCats.map((c) => `${c.label.toLowerCase()} ${lossNum(c.pieces)}`).join(", ")}).`;
@@ -599,12 +614,12 @@ function renderCycles(r) {
   const bars = pts.map(([t, d]) => {
     const x = ((Date.parse(t) - s0) / span) * W;
     const slow = d > sc.threshold_s;
-    return `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${H - 14}" y2="${y(d).toFixed(1)}" stroke="${slow ? "#c8392b" : "#2f8a57"}" stroke-width="1.2"/>`;
+    return `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${H - 14}" y2="${y(d).toFixed(1)}" style="stroke:${slow ? "var(--stop)" : "var(--run)"}" stroke-width="1.2"/>`;
   }).join("");
   $("cycleChart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Длительность каждого цикла смены">
     ${bars}
-    <line x1="0" x2="${W}" y1="${y(ideal)}" y2="${y(ideal)}" stroke="#1f2427" stroke-dasharray="6 4" stroke-width="1"/>
-    <text x="4" y="${y(ideal) - 5}" font-size="12" fill="#1f2427" stroke="#fbfcfa" stroke-width="4" paint-order="stroke">идеальный цикл ${ideal} с</text></svg>`;
+    <line x1="0" x2="${W}" y1="${y(ideal)}" y2="${y(ideal)}" style="stroke:var(--ink)" stroke-dasharray="6 4" stroke-width="1"/>
+    <text x="4" y="${y(ideal) - 5}" font-size="12" style="fill:var(--ink);stroke:var(--panel)" stroke-width="4" paint-order="stroke">идеальный цикл ${ideal} с</text></svg>`;
   $("slowSeries").innerHTML = sc.series.slice(0, 8).map((s) =>
     `<span class="chip" style="--dot:var(--c-breakdown)">циклы ${s.from_cycle}-${s.to_cycle}: ${s.count} шт. по ~${fmtMin(s.avg_cycle_s)} с, -${fmtMin(s.lost_s / 60)} мин</span>`).join("") +
     (sc.series.length > 8 ? `<span class="hint">и ещё ${sc.series.length - 8} серий</span>` : "");
@@ -671,7 +686,9 @@ async function fillDrawer(s, resetChoice) {
     ? s.messages.map((m) => `${esc(m.message)}<span class="meta">${hhmm(m.time)}:${m.time.slice(17, 19)} · ${esc(m.record_id)}</span>`).join("")
     : '<span class="hint">Сообщения станка нет</span>';
   $("dNote").innerHTML = s.notes.length
-    ? s.notes.map((n) => `${esc(n.comment)}<span class="meta">${hhmm(n.start)}-${hhmm(n.end)} · ${esc(n.record_id)}</span>`).join("")
+    ? s.notes.map((n) => `${esc(n.comment)}<span class="meta">${hhmm(n.start)}-${hhmm(n.end)} · ${esc(n.record_id)}` +
+        (n.shared ? (n.primary ? " · заметка охватывает и соседнюю остановку" : " · заметка в основном о соседней остановке") : "") +
+        `</span>`).join("")
     : '<span class="hint">Заметки мастера нет</span>';
   $("dMsgAi").innerHTML = aiLine(details.machine);
   $("dNoteAi").innerHTML = aiLine(details.master);

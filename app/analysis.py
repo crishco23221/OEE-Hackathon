@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 
 from . import config
 from .classifier import LABELS_RU, get_model
-from .matching import match_stops
+from .matching import match_stops, notes_for_ai
 from .repository import load_shift
 
 
@@ -99,7 +99,7 @@ def analyze_shift(conn: sqlite3.Connection, shift_id: str, force: bool = False) 
             if prev and not force and prev["model_version"] == model_version:
                 if json.loads(prev["details_json"]).get("fingerprint") == fingerprint:
                     continue
-            res = analyze_stop(links["messages"], links["notes"])
+            res = analyze_stop(links["messages"], notes_for_ai(links["notes"]))
             details = {k: res[k] for k in ("machine", "master", "alternative")}
             details["fingerprint"] = fingerprint
             conn.execute(

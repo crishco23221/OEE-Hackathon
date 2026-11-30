@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Oswald:wght@500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css?v=12">
+  <link rel="stylesheet" href="/static/style.css?v=13">
 </head>
 <body>
 <header class="topbar">
@@ -137,6 +137,8 @@
         <div class="unit-ctl"></div>
         <a class="btn" id="exportDays" href="/api/export.xlsx" download>Скачать сводку в Excel</a>
       </div>
+      <!-- Итог периода: недовыпуск за все смены и в пересчёте на год -->
+      <div id="daysMoney" class="days-money"></div>
       <div id="daysChart" class="days-chart"></div>
     </section>
     <div id="daysList"></div>
@@ -228,6 +230,6 @@
   </form>
 </dialog>
 
-<script src="/static/app.js?v=15"></script>
+<script src="/static/app.js?v=16"></script>
 </body>
 </html>

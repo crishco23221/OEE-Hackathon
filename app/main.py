@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -133,6 +133,26 @@ def _as_of(conn: sqlite3.Connection, shift_id: str) -> datetime | None:
 @app.get("/", include_in_schema=False)
 def index() -> FileResponse:
     return FileResponse(STATIC / "index.html")
+
+
+# --- Тот же сайт в другом дизайне: та же страница, те же данные и логика, поверх основного
+# оформления подключается файл темы из static/themes/. /dark - «пульт диспетчера» (тёмный),
+# /light - «лист бумаги» (светлый). Ссылки «на главную» ведут на главную этой же темы.
+THEMES = ("dark", "light")
+THEME_FONTS = ('<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700'
+               '&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">')
+
+
+@app.get("/{theme}", include_in_schema=False)
+def themed_index(theme: str) -> HTMLResponse:
+    if theme not in THEMES:
+        raise HTTPException(404, "Страница не найдена")
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    html = re.sub(r'(<link rel="stylesheet" href="/static/style\.css[^"]*">)',
+                  lambda m: f'{THEME_FONTS}\n  {m[1]}\n  <link rel="stylesheet" href="/static/themes/{theme}.css?v=2">',
+                  html, count=1)
+    html = html.replace("<body>", f'<body class="theme-{theme}">', 1).replace('href="/"', f'href="/{theme}"')
+    return HTMLResponse(html)
 
 
 @app.get("/api/health")
