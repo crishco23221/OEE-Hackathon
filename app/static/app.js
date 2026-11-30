@@ -585,4 +585,10 @@ $("importForm").addEventListener("submit", async (e) => {
   } catch (err) { $("importResult").textContent = "Ошибка: " + err.message; }
 });
 
-loadShiftList();
+// Прямые ссылки: ?shift=S04&stop=S04-D2 открывает карточку остановки, ?tab=days — сводку по дням.
+// Параметры читаем до загрузки: loadShift переписывает адрес на ?shift=….
+const q = new URLSearchParams(location.search);
+loadShiftList().then(() => {
+  if (q.get("tab") && document.querySelector(`.tab[data-tab="${q.get("tab")}"]`)) showTab(q.get("tab"));
+  if (q.get("stop")) openStop(q.get("stop"));
+});
