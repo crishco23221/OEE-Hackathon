@@ -114,7 +114,30 @@ def login(body: Login) -> dict:
 def settings(request: Request) -> dict:
     """Что нужно интерфейсу при загрузке: действующая роль, нужен ли пароль, цена изделия."""
     return {"role": _role(request), "admin_password": bool(config.ADMIN_PASSWORD),
-            "piece_price_kzt": config.PIECE_PRICE_KZT}
+            "piece_price_kzt": config.PIECE_PRICE_KZT, "demo": config.DEMO_MODE,
+            # демо-пароль показываем только в демо-режиме: на заводе он не уходит в браузер
+            "demo_password": config.ADMIN_PASSWORD if config.DEMO_MODE else ""}
+
+
+@app.post("/api/demo/reset")
+def demo_reset(request: Request) -> dict:
+    """Возвращает демо к исходным данным: стирает всё и заново загружает выданные CSV.
+
+    Только в демо-режиме (на заводе - 404): журнал решений мастера в работе не удаляется.
+    Доступно любой роли, чтобы проверяющий мог начать сценарий с чистого листа."""
+    if not config.DEMO_MODE:
+        raise HTTPException(404, "Сброс доступен только в демо-режиме")
+    if _emulator_thread and _emulator_thread.is_alive():
+        raise HTTPException(409, "Идёт эмулятор - дождитесь конца смены и повторите")
+    conn = _conn(request)
+    with _lock:
+        with conn:
+            for table in db.TABLES:
+                conn.execute(f"DELETE FROM {table}")   # имена таблиц - константы из app/db.py
+        bootstrap(conn)
+        count = conn.execute("SELECT COUNT(*) FROM shifts").fetchone()[0]
+    broker.publish({"reset": True})
+    return {"ok": True, "shifts": count}
 
 
 def _as_of(conn: sqlite3.Connection, shift_id: str) -> datetime | None:

@@ -23,7 +23,8 @@ def test_admin_requires_password(client):
     admin = {"X-Role": "admin"}
     # подставить роль вручную нельзя: сервер считает такой запрос запросом мастера
     assert client.get("/api/settings", headers=admin).json() == {
-        "role": "master", "admin_password": True, "piece_price_kzt": config.PIECE_PRICE_KZT}
+        "role": "master", "admin_password": True, "piece_price_kzt": config.PIECE_PRICE_KZT,
+        "demo": config.DEMO_MODE, "demo_password": PASSWORD if config.DEMO_MODE else ""}
     assert client.post("/api/shifts/S01/reanalyze", headers=admin).status_code == 403
     assert client.post("/api/shifts/S01/reanalyze", headers={**admin, "X-Admin-Token": "fake-token"}).status_code == 403
 
@@ -46,3 +47,32 @@ def test_without_password_admin_is_open(client, monkeypatch):
     monkeypatch.setattr(config, "ADMIN_PASSWORD", "")      # локальный запуск без OEE_ADMIN_PASSWORD
     assert client.get("/api/settings", headers={"X-Role": "admin"}).json()["role"] == "admin"
     assert client.post("/api/login", json={"password": ""}).json() == {"token": ""}
+
+
+def test_demo_password_hidden_outside_demo_mode(client, monkeypatch):
+    """На заводе (OEE_DEMO_MODE=0) пароль в браузер не уходит, а сброс демо недоступен."""
+    monkeypatch.setattr(config, "DEMO_MODE", False)
+    s = client.get("/api/settings").json()
+    assert s["demo"] is False and s["demo_password"] == ""
+    assert client.post("/api/demo/reset").status_code == 404
+
+
+def test_demo_reset_restores_initial_data(client):
+    """Сброс демо убирает решения мастера и живые смены и возвращает исходные данные."""
+    before = client.get("/api/shifts/S01").json()
+    stop = next(s for s in before["stops"] if s["start"].endswith("09:40:00+05:00"))
+    client.post(f"/api/stops/{stop['record_id']}/decision", json={"category": "other"})
+    sh = before["shift"]
+    r = client.post("/api/events", json={"type": "shift_start", "machine_id": sh["machine_id"],
+                                         "shift_id": "S01-LIVE", "time": sh["start"], "shift": sh})
+    assert r.status_code == 200
+    assert "S01-LIVE" in [s["shift_id"] for s in client.get("/api/shifts").json()]
+
+    r = client.post("/api/demo/reset")
+    assert r.status_code == 200
+    ids = [s["shift_id"] for s in client.get("/api/shifts").json()]
+    assert "S01-LIVE" not in ids and r.json()["shifts"] == len(ids)
+    after = client.get("/api/shifts/S01").json()
+    stop = next(s for s in after["stops"] if s["start"].endswith("09:40:00+05:00"))
+    assert stop["category"] == "breakdown" and stop["decision"] is None
+    assert after["oee"]["oee"] == before["oee"]["oee"]

@@ -115,6 +115,10 @@ CREATE TABLE IF NOT EXISTS stop_decisions (
 CREATE INDEX IF NOT EXISTS ix_decisions_stop ON stop_decisions(stop_record_id, id);
 """
 
+# Все таблицы: сначала зависимые, потом shifts - в таком порядке их можно очистить (сброс демо).
+TABLES = ("stop_decisions", "stop_analysis", "cycles", "quality", "notes", "messages",
+          "states", "planned_breaks", "shifts")
+
 
 def connect(path: Path | None = None) -> sqlite3.Connection:
     conn = sqlite3.connect(path or config.DB_PATH, check_same_thread=False)

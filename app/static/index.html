@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Oswald:wght@500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css?v=17">
+  <link rel="stylesheet" href="/static/style.css?v=18">
 </head>
 <body>
 <header class="topbar">
@@ -29,6 +29,8 @@
     <label class="picker">Смена
       <select id="shiftSelect"></select>
     </label>
+    <!-- Сброс демо: только в демо-режиме (GET /api/settings → demo), POST /api/demo/reset -->
+    <button class="btn demo-reset hidden" id="demoReset" type="button" title="Вернуть исходные данные: убрать решения мастера, живые смены и загруженные файлы">Сбросить демо</button>
     <!-- Роль: мастер - без пароля, администратор - по паролю (окно входа ниже) -->
     <label class="picker role">Роль
       <select id="roleSelect">
@@ -223,6 +225,7 @@
   <form id="loginForm">
     <h2 id="loginTitle">Вход администратора</h2>
     <p class="hint">Загрузка данных, эмулятор станка и повторный анализ ИИ. Разбор смен и решения по остановкам доступны мастеру без пароля.</p>
+    <p class="login-demo hidden" id="loginDemo"></p>
     <label for="loginPassword">Пароль</label>
     <input type="password" id="loginPassword" autocomplete="current-password" required maxlength="200">
     <div id="loginError" class="login-error" aria-live="polite"></div>
@@ -233,6 +236,6 @@
   </form>
 </dialog>
 
-<script src="/static/app.js?v=18"></script>
+<script src="/static/app.js?v=19"></script>
 </body>
 </html>

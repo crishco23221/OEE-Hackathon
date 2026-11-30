@@ -120,7 +120,11 @@ $("roleSelect").addEventListener("change", (e) => {
 
 /* Окно входа администратора: POST /api/login → ключ. Неверный пароль - сервер отвечает через секунду. */
 function openLogin() {
-  $("loginPassword").value = ""; $("loginError").textContent = "";
+  // Демо-режим: сервер присылает демо-пароль, подставляем его - проверяющему остаётся нажать «Войти».
+  const demo = settings.demo_password || "";
+  $("loginPassword").value = demo; $("loginError").textContent = "";
+  $("loginDemo").innerHTML = demo ? `Демо-пароль для проверки: <b>${esc(demo)}</b> - уже подставлен.` : "";
+  $("loginDemo").classList.toggle("hidden", !demo);
   $("loginDialog").showModal();
   $("loginPassword").focus();
 }
@@ -184,7 +188,19 @@ async function loadSettings() {
   try { settings = await api("/api/settings"); } catch { return; }
   if (settings.admin_password) $("roleSelect").querySelector('option[value="admin"]').textContent = "Администратор (пароль)";
   if (role === "admin" && settings.role !== "admin") setRole("master", true);
+  $("demoReset").classList.toggle("hidden", !settings.demo);
 }
+
+/* Сброс демо (POST /api/demo/reset, только в демо-режиме): сервер стирает решения мастера, живые
+ * смены и загруженные файлы и заново загружает выданные CSV - сценарий проверки начинается с чистого листа. */
+$("demoReset").addEventListener("click", async () => {
+  if (!confirm("Вернуть демо к исходным данным? Решения мастера, живые смены и загруженные файлы будут удалены.")) return;
+  $("demoReset").disabled = true;
+  try {
+    await api("/api/demo/reset", { method: "POST" });
+    location.href = location.pathname + "?shift=S01";
+  } catch (e) { alert("Не удалось сбросить: " + e.message); $("demoReset").disabled = false; }
+});
 
 /* ===================== вкладки и выбор смены ===================== */
 document.querySelectorAll(".tab").forEach((b) =>
@@ -777,6 +793,7 @@ let liveShift = null, evCount = 0, refreshTimer = null;
 const es = new EventSource("/api/stream");
 es.onmessage = (m) => {
   const p = JSON.parse(m.data);
+  if (p.reset) { location.href = location.pathname + "?shift=S01"; return; }   // демо сброшено - данные другие
   if (p.event) onLiveEvent(p.event);
   if (p.decision) scheduleRefresh(p.decision.shift_id);
 };
