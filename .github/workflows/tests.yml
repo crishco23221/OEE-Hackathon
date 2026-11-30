@@ -16,6 +16,6 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install -r requirements.txt
+      - run: pip install -r requirements.txt -r gateway/requirements.txt
       - run: python -m ml.train
       - run: python -m pytest -q

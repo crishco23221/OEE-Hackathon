@@ -1,15 +1,34 @@
-# Бесплатный сервер Render засыпает после 15 минут без запросов: первое открытие тогда ждёт ~1 минуту,
-# а загруженные в базу данные сбрасываются. Чтобы жюри открывало сайт сразу, GitHub заходит на него
-# каждые 10 минут. После оценки этот файл можно удалить.
+# Бесплатный сервер Render засыпает после 15 минут без запросов: первое открытие тогда ждёт ~1 минуту.
+# Расписание GitHub (cron) для редко изменяемых репозиториев срабатывает ненадёжно, поэтому здесь
+# один ручной запуск держит сайт бодрым до 6 часов: Actions → keepalive → Run workflow.
+# Задача заходит на /api/health каждые 4 минуты. Расписание оставлено как запасной вариант.
+# После оценки этот файл можно удалить.
 name: keepalive
 
 on:
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: "Сколько часов держать сайт бодрым (1-6)"
+        default: "6"
   schedule:
     - cron: "*/10 * * * *"
-  workflow_dispatch:
 
 jobs:
   ping:
     runs-on: ubuntu-latest
+    timeout-minutes: 358
     steps:
-      - run: curl -fsS --retry 3 --retry-delay 20 --max-time 90 https://oee-hackathon.onrender.com/api/health
+      - name: Заходить на сайт каждые 4 минуты
+        env:
+          HOURS: ${{ github.event.inputs.hours || '0' }}
+        run: |
+          url=https://oee-hackathon.onrender.com/api/health
+          curl -fsS --retry 3 --retry-delay 20 --max-time 90 "$url"; echo
+          # запуск по расписанию - один заход; ручной запуск - цикл на HOURS часов
+          case "$HOURS" in [1-6]) ;; *) HOURS=0 ;; esac
+          end=$(( $(date +%s) + HOURS * 3600 - 300 ))
+          while [ "$(date +%s)" -lt "$end" ]; do
+            sleep 240
+            curl -sS --max-time 90 -o /dev/null -w "$(date -u +%H:%M) %{http_code} %{time_total}s\n" "$url" || true
+          done

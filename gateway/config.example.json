@@ -1,0 +1,27 @@
+{
+  "machine_id": "TPA-01",
+  "opcua_url": "opc.tcp://127.0.0.1:4840/tpa/",
+  "oee_url": "http://127.0.0.1:8000",
+  "poll_s": 1,
+  "reconnect_s": 5,
+  "utc_offset": 5,
+  "work_dir": "gateway_data",
+  "nodes": {
+    "state": "ns=2;s=TPA01.State",
+    "cycle_counter": "ns=2;s=TPA01.CycleCounter",
+    "cycle_time": "ns=2;s=TPA01.LastCycleTime",
+    "cavities": "ns=2;s=TPA01.ActiveCavities",
+    "alarm": "ns=2;s=TPA01.AlarmText"
+  },
+  "state_map": {"true": "RUN", "false": "STOP"},
+  "alarm_texts": {"17": "Зафиксировано падение давления в контуре", "23": "Нижний уровень в бункере"},
+  "product": "Корпус",
+  "ideal_cycle_s": 30,
+  "active_cavities": 2,
+  "target_good": 1500,
+  "shifts": [
+    {"start": "08:00", "end": "16:00", "breaks": [["11:50", "12:20"]]},
+    {"start": "16:00", "end": "00:00", "breaks": [["19:50", "20:20"]]},
+    {"start": "00:00", "end": "08:00", "breaks": [["03:50", "04:20"]]}
+  ]
+}
