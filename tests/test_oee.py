@@ -236,3 +236,28 @@ def test_other_design_same_page(client):
         assert html.count('id="') == main.count('id="')                  # разметка та же
         assert client.get(f"/static/themes/{theme}.css").status_code == 200
     assert client.get("/nope").status_code == 404
+
+
+def test_recurrence_counts_same_cause_across_machine_shifts(client):
+    """Повторяемость считается по всем сменам того же станка и только по причинам этой смены."""
+    r = client.get("/api/shifts/S01").json()
+    rec = {x["category"]: x for x in r["recurrence"]}
+    present = {s["category"] for s in r["stops"]} - {"unclassified"}
+    assert set(rec) <= present
+    machine_shifts = {s["shift_id"] for s in client.get("/api/shifts").json() if s["machine_id"] == "TPA-01"}
+    for x in rec.values():
+        assert "S01" in x["shifts"] and set(x["shifts"]) <= machine_shifts
+        assert x["total_shifts"] == len(machine_shifts)
+        assert x["repeats"] == (x["shift_count"] >= 2)
+        assert (x["action"] is not None) == x["repeats"]
+
+
+def test_recurrence_follows_master_decision(client):
+    """Мастер переносит остановку в «иное» - она уходит из повторяемости поломок."""
+    before = {x["category"]: x for x in client.get("/api/shifts/S01").json()["recurrence"]}
+    stop = next(s for s in client.get("/api/shifts/S01").json()["stops"] if s["category"] == "breakdown")
+    r = client.post(f"/api/stops/{stop['record_id']}/decision", json={"category": "other"}).json()
+    after = {x["category"]: x for x in r["recurrence"]}
+    assert "other" in after
+    if "breakdown" in after:
+        assert after["breakdown"]["stops"] == before["breakdown"]["stops"] - 1

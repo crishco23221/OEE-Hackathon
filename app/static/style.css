@@ -143,6 +143,30 @@ main { max-width: 1240px; margin: 0 auto; padding: 20px 20px 64px; }
 .tape-plan span { position: absolute; top: 0; left: 6px; font-size: 12px; white-space: nowrap; font-weight: 600; }
 .tape-plan.flip span { left: auto; right: 6px; }
 .tape-scale { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 16px; font-variant-numeric: tabular-nums; }
+/* водопад потерь: название | полоса | число */
+.fall { margin: 8px 0 4px; border-top: 1px solid var(--rule-soft); }
+.fall-row { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 2fr) 92px; gap: 6px 16px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--rule-soft); }
+.fall-row.total { border-bottom: 0; border-top: 2px solid var(--ink); padding-bottom: 26px; }
+.fall-name { min-width: 0; font-size: 14px; }
+.fall-name small { display: block; font-size: 12.5px; color: var(--muted); }
+.fall-row.total .fall-name span { font-weight: 600; }
+.fall-track { position: relative; height: 22px; background: var(--rule-soft); border-radius: 3px; }
+.fall-track i { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: var(--muted); }
+.fall-track i.max { background: var(--ink); opacity: .35; }
+.fall-track i.good { background: var(--run); }
+.fall-track i.defect { background: repeating-linear-gradient(-45deg, var(--stop) 0 5px, #e0756a 5px 10px); }
+.fall-track i.slow { background: #e39b8f; }
+.fall-track i.nodata { background: var(--nosig); }
+.fall-plan { position: absolute; top: -9px; bottom: -9px; border-left: 2px dashed var(--ink); pointer-events: none; }
+.fall-plan-label { position: absolute; top: calc(100% + 9px); left: 0; transform: translateX(4px); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.fall-plan-label.flip { transform: translateX(calc(-100% - 4px)); }
+.fall-val { text-align: right; font-family: var(--font-figure); font-size: 22px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fall-row.total .fall-val { color: var(--run); }
+.recur { margin-top: 14px; }
+.recur:empty { display: none; }
+.recur-item { display: flex; gap: 9px; align-items: baseline; padding: 6px 0; font-size: 14px; line-height: 1.45; }
+.recur-item .sw { flex: none; display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.recur-note { margin: 10px 0 14px; padding: 10px 12px; border-left: 3px solid var(--stop); background: var(--rule-soft); font-size: 14px; line-height: 1.45; }
 .loss-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0; border-top: 1px solid var(--rule-soft); }
 .loss { padding: 12px 14px 10px 0; border-bottom: 1px solid var(--rule-soft); min-width: 0; }
 .loss .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 7px; vertical-align: 0; }
@@ -343,6 +367,7 @@ body.tv .term small { font-size: 15px; } body.tv .op { font-size: 48px; padding-
 body.tv .panel h2 { font-size: 24px; }
 body.tv .insight { font-size: 22px; max-width: none; }
 body.tv .tape { height: 64px; }
+body.tv .fall-name { font-size: 17px; } body.tv .fall-val { font-size: 32px; } body.tv .fall-track { height: 32px; }
 body.tv .loss .name { font-size: 17px; } body.tv .loss .pcs { font-size: 40px; } body.tv .loss .why { font-size: 15px; }
 body.tv .timeline { height: 72px; } body.tv .seg { pointer-events: none; }
 body.tv .tick { font-size: 15px; } body.tv .legend { font-size: 16px; }
@@ -362,6 +387,9 @@ body.tv .tick { font-size: 15px; } body.tv .legend { font-size: 16px; }
 
 /* ---------- телефон ---------- */
 @media (max-width: 600px) {
+  .fall-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .fall-name { grid-column: 1 / -1; }
+  .fall-val { font-size: 18px; min-width: 64px; }
   body { font-size: 14.5px; }
   .topbar { padding: 10px 14px; }
   .brand small { display: none; }

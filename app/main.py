@@ -21,7 +21,7 @@ from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingRes
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import config, db
+from . import config, db, recurrence
 from .analysis import analyze_shift
 from .classifier import get_model
 from .export import period_workbook, shift_workbook
@@ -178,9 +178,12 @@ def shift_report(shift_id: str, request: Request) -> dict:
     with _lock:
         data = load_shift(conn, shift_id)
         as_of = _as_of(conn, shift_id) if data else None
-    if data is None:
-        raise HTTPException(404, f"Смена {shift_id} не найдена")
-    return compute(data, as_of=as_of)
+        if data is None:
+            raise HTTPException(404, f"Смена {shift_id} не найдена")
+        rep = compute(data, as_of=as_of)
+        # Та же причина в других сменах станка (app/recurrence.py)
+        rep["recurrence"] = recurrence.for_shift(conn, rep)
+    return rep
 
 
 @app.get("/api/days")

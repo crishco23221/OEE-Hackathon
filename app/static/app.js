@@ -399,21 +399,52 @@ function renderLosses(r) {
       cls: "", color: CAT[c.category]?.color, why: `${fmtMin(c.minutes)} мин простоя` })),
   ].filter((p) => p.v >= 0.5);
 
-  // Лента: ширина каждого куска - его доля от теоретического максимума. Вертикаль - план.
-  const plan = Math.min(100, (o.target_good / max) * 100);
-  $("lossTape").innerHTML = parts.map((p) =>
-    `<i class="${p.cls}" style="flex:${p.v} 0 0;${p.cls ? "" : "background:" + p.color}" title="${esc(p.name)}: ${lossStr(p.v)}"></i>`).join("") +
-    `<div class="tape-plan${plan > 75 ? " flip" : ""}" style="left:${plan}%"><span>план ${num(o.target_good)}</span></div>`;
-  $("lossTape").setAttribute("aria-label", parts.map((p) => `${p.name} ${lossStr(p.v)}`).join(", "));
+  // Водопад: первая строка - теоретический максимум, дальше каждая потеря отнимается от остатка
+  // (остановки по причинам → нет данных → медленные циклы → брак), последняя строка - годные.
+  // Полоса потери стоит там, где она «откусила» выпуск, поэтому видно, на каком шаге ушёл план.
+  // Вертикальная линия - план смены (shifts.target_good). Сумма шагов = максимум - годные.
+  const good = parts.find((p) => p.key === "good");
+  const steps = [...parts.filter((p) => p.key.startsWith("stop-")),
+    ...["no_data", "speed", "quality"].map((k) => parts.find((p) => p.key === k)).filter(Boolean)];
+  const w = (v) => Math.max(0, Math.min(100, (v / max) * 100));
+  const val = (v, sign) => `${sign}${lossNum(v)}${unit === "kzt" ? " ₸" : ""}`;
+  let left = max;
+  const rows = [{ name: "Максимум за плановое время", why: "если бы станок всё время работал с идеальным циклом",
+    from: 0, to: max, cls: "max", color: "", value: val(max, "") }];
+  for (const p of steps) {
+    rows.push({ name: p.name, why: p.why, from: left - p.v, to: left, cls: p.cls, color: p.cls ? "" : p.color, value: val(p.v, "−") });
+    left -= p.v;
+  }
+  if (good) rows.push({ name: "Годные", why: good.why, from: 0, to: o.good, cls: "good", color: "", value: val(o.good, ""), total: true });
+  const plan = w(o.target_good);
+  $("lossFall").innerHTML = rows.map((x) => `
+    <div class="fall-row${x.total ? " total" : ""}">
+      <div class="fall-name"><span>${esc(x.name)}</span><small>${esc(x.why)}</small></div>
+      <div class="fall-track"><i class="${x.cls}" style="left:${w(x.from)}%;width:${Math.max(w(x.to) - w(x.from), 0.6)}%;${x.color ? "background:" + x.color : ""}"></i>
+        <b class="fall-plan" style="left:${plan}%"></b>${x.total ? `<span class="fall-plan-label${plan > 70 ? " flip" : ""}" style="left:${plan}%">план ${num(o.target_good)}</span>` : ""}</div>
+      <div class="fall-val">${x.value}</div>
+    </div>`).join("");
+  $("lossFall").setAttribute("aria-label", rows.map((x) => `${x.name} ${x.value}`).join(", ") + `; план ${num(o.target_good)}`);
   $("lossesHint").textContent = unit === "kzt"
-    ? `в тенге, изделие по ${num(piecePrice())} ₸; максимум за плановое время - ${tenge(max)} ₸`
-    : `в изделиях; максимум за плановое время - ${num(max)}`;
-
-  $("lossList").innerHTML = parts.map((p) => `
-    <div class="loss"><span class="name"><i class="sw" style="background:${p.color}"></i>${esc(p.name)}</span>
-      <span class="pcs">${p.key === "good" ? "" : "-"}${lossNum(p.v)}${unit === "kzt" ? " ₸" : ""}</span><span class="why">${esc(p.why)}</span></div>`).join("");
+    ? `в тенге, изделие по ${num(piecePrice())} ₸`
+    : "в изделиях";
+  renderRecurrence(r);
 
   $("insight").innerHTML = insightText(r, stopCats);
+}
+
+/* Повторяемость причин (r.recurrence ← app/recurrence.py): по всем сменам этого станка считаем
+ * остановки с той же действующей причиной (решение мастера, иначе вывод ИИ) и их минуты из states.
+ * Причина в 2+ сменах - системная, к ней приходит адресат: кому передать (механики, склад, технолог). */
+function recurText(x) {
+  return `${num(x.stops)} ${plural(x.stops, "остановка", "остановки", "остановок")} в ${x.shift_count} из ${x.total_shifts} смен станка (${x.shifts.join(", ")}), всего ${fmtMin(x.minutes)} мин`;
+}
+
+function renderRecurrence(r) {
+  const list = (r.recurrence || []).filter((x) => x.repeats);
+  $("recurrence").innerHTML = list.length ? `<div class="src-label">Повторяется на станке ${esc(r.shift.machine_id)}</div>` +
+    list.map((x) => `<div class="recur-item"><i class="sw" style="background:${CAT[x.category]?.color}"></i>
+      <div><b>${esc(x.label)}</b>: ${recurText(x)}.<div class="hint">Что делать: ${esc(x.action)}.</div></div></div>`).join("") : "";
 }
 
 /* ===================== что, если =====================
@@ -704,6 +735,10 @@ async function fillDrawer(s, resetChoice) {
   } else {
     $("dAi").className = "ai-box"; $("dAi").textContent = "Анализ ещё не выполнен.";
   }
+  // Та же причина в других сменах станка - r.recurrence (app/recurrence.py)
+  const rec = (report?.recurrence || []).find((x) => x.category === s.category && x.repeats);
+  $("dRecur").innerHTML = rec ? `<b>Повторяется:</b> ${recurText(rec)}. ${esc(rec.action[0].toUpperCase() + rec.action.slice(1))}.` : "";
+  $("dRecur").classList.toggle("hidden", !rec);
 
   if (resetChoice) { chosenCat = s.category !== "unclassified" ? s.category : s.ai?.category; $("dComment").value = ""; $("dSaved").textContent = ""; }
   renderCatButtons(s);

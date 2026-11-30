@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Oswald:wght@500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css?v=14">
+  <link rel="stylesheet" href="/static/style.css?v=17">
 </head>
 <body>
 <header class="topbar">
@@ -79,8 +79,10 @@
     <section class="panel" id="lossPanel">
       <div class="panel-head"><h2>Куда ушёл выпуск</h2><span class="hint" id="lossesHint"></span></div>
       <p class="insight" id="insight"></p>
-      <div id="lossTape" class="tape" role="img"></div>
-      <div id="lossList" class="loss-list"></div>
+      <!-- Водопад: от теоретического максимума к годным, шаг за шагом (renderLosses в app.js) -->
+      <div id="lossFall" class="fall" role="img"></div>
+      <!-- Повторяемость причин на станке: r.recurrence ← app/recurrence.py -->
+      <div id="recurrence" class="recur"></div>
     </section>
 
     <!-- «Что, если»: тренажёр плана. Расчёт и пути к плану - app/whatif.py, ползунки пересчитывают те же формулы здесь. -->
@@ -205,6 +207,7 @@
     <div class="src"><div class="src-label">Заметка мастера</div><div id="dNote" class="src-text"></div><div id="dNoteAi" class="src-ai"></div></div>
   </div>
   <div id="dAi" class="ai-box"></div>
+  <div id="dRecur" class="recur-note hidden"></div>
   <div class="decide">
     <div class="src-label">Причина остановки</div>
     <div class="cat-buttons" id="dCats"></div>
@@ -230,6 +233,6 @@
   </form>
 </dialog>
 
-<script src="/static/app.js?v=16"></script>
+<script src="/static/app.js?v=18"></script>
 </body>
 </html>
