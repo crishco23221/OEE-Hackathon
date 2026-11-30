@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Oswald:wght@500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css?v=11">
+  <link rel="stylesheet" href="/static/style.css?v=12">
 </head>
 <body>
 <header class="topbar">
@@ -29,7 +29,7 @@
     <label class="picker">Смена
       <select id="shiftSelect"></select>
     </label>
-    <!-- Переключатель ролей вместо логина: для удобства жюри на этапе прототипа -->
+    <!-- Роль: мастер - без пароля, администратор - по паролю (окно входа ниже) -->
     <label class="picker role">Роль
       <select id="roleSelect">
         <option value="master">Мастер</option>
@@ -50,13 +50,15 @@
         <h1 id="shiftTitle">-</h1>
         <span id="shiftWhen" class="board-when"></span>
         <div class="board-actions">
+          <!-- Потери в изделиях или в тенге: переключатель общий для всех экранов -->
+          <div class="unit-ctl dark"></div>
           <a class="board-export" id="exportShift" href="#" download>Скачать отчёт смены в Excel</a>
           <!-- Режим табло для телевизора в цеху: крупные цифры, часы, обновляется сам -->
           <a class="board-export" id="tvLink" href="#" target="_blank" rel="noopener">Табло для цеха</a>
         </div>
       </div>
       <div class="board-figures">
-        <div class="fig fig-short"><span class="k" id="kShortLabel">Недовыпуск</span><span class="v" id="kShort">-</span><span class="u">изделий</span></div>
+        <div class="fig fig-short"><span class="k" id="kShortLabel">Недовыпуск</span><span class="v" id="kShort">-</span><span class="u" id="kShortUnit">изделий</span></div>
         <div class="fig"><span class="k">План годных</span><span class="v" id="kTarget">-</span></div>
         <div class="fig"><span class="k">Факт годных</span><span class="v" id="kGood">-</span></div>
         <div class="fig"><span class="k">Брак</span><span class="v" id="kRejected">-</span></div>
@@ -132,6 +134,7 @@
         <h2>OEE по дням</h2>
         <label class="picker days-filter">Станок
           <select id="daysMachine"><option value="">Все станки</option></select></label>
+        <div class="unit-ctl"></div>
         <a class="btn" id="exportDays" href="/api/export.xlsx" download>Скачать сводку в Excel</a>
       </div>
       <div id="daysChart" class="days-chart"></div>
@@ -210,6 +213,21 @@
   <div class="history"><div class="src-label">История решений</div><ol id="dHistory"></ol></div>
 </aside>
 
-<script src="/static/app.js?v=14"></script>
+<!-- ===================== ВХОД АДМИНИСТРАТОРА ===================== -->
+<dialog id="loginDialog" class="login" aria-labelledby="loginTitle">
+  <form id="loginForm">
+    <h2 id="loginTitle">Вход администратора</h2>
+    <p class="hint">Загрузка данных, эмулятор станка и повторный анализ ИИ. Разбор смен и решения по остановкам доступны мастеру без пароля.</p>
+    <label for="loginPassword">Пароль</label>
+    <input type="password" id="loginPassword" autocomplete="current-password" required maxlength="200">
+    <div id="loginError" class="login-error" aria-live="polite"></div>
+    <div class="login-actions">
+      <button type="button" class="btn" id="loginCancel">Отмена</button>
+      <button type="submit" class="btn primary" id="loginSubmit">Войти</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="/static/app.js?v=15"></script>
 </body>
 </html>

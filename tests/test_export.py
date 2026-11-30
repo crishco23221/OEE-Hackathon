@@ -28,12 +28,13 @@ def evaluate(ws, ref: str):
     expr = value[1:]
     expr = re.sub(r"SUM\(([A-Z]+)(\d+):([A-Z]+)(\d+)\)",
                   lambda m: "(" + "+".join(f"{m[1]}{r}" for r in range(int(m[2]), int(m[4]) + 1)) + ")", expr)
+    expr = re.sub(r"'([^']+)'!\$?([A-Z]+)\$?(\d+)", lambda m: f"_s('{m[1]}','{m[2]}{m[3]}')", expr)
     expr = expr.replace("$", "").replace("<>", "!=")
     expr = re.sub(r"(?<![<>!=])=(?!=)", "==", expr)
     expr = expr.replace("IF(", "_if(").replace("OR(", "_or(").replace("MAX(", "max(")
-    expr = re.sub(r"\b([A-Z]+\d+)\b", lambda m: f"_v('{m[1]}')", expr)
+    expr = re.sub(r"(?<!')\b([A-Z]+\d+)\b(?!')", lambda m: f"_v('{m[1]}')", expr)
     return eval(expr, {"_if": lambda c, a, b: a if c else b, "_or": lambda *a: any(a), "max": max,
-                       "_v": lambda r: evaluate(ws, r)})
+                       "_v": lambda r: evaluate(ws, r), "_s": lambda sh, r: evaluate(ws.parent[sh], r)})
 
 
 def test_shift_export_formulas_match_server(client):
@@ -46,7 +47,7 @@ def test_shift_export_formulas_match_server(client):
     assert wb.sheetnames == ["Итоги", "Потери", "Остановки", "Медленные циклы"]
 
     ws = wb["Итоги"]
-    by_name = {ws.cell(row=i, column=1).value: f"B{i}" for i in range(5, 20)}
+    by_name = {ws.cell(row=i, column=1).value: f"B{i}" for i in range(5, 22)}
     assert evaluate(ws, by_name["Годные, шт"]) == 1368
     assert evaluate(ws, by_name["Недовыпуск, шт"]) == 132
     k = rep["oee"]
@@ -54,11 +55,20 @@ def test_shift_export_formulas_match_server(client):
     assert evaluate(ws, by_name["Производительность"]) == pytest.approx(k["performance"])
     assert evaluate(ws, by_name["Качество"]) == pytest.approx(k["quality"])
     assert evaluate(ws, by_name["OEE"]) == pytest.approx(0.76)
+    assert evaluate(ws, by_name["Цена изделия, ₸"]) == config.PIECE_PRICE_KZT
+    assert evaluate(ws, by_name["Недовыпуск, ₸"]) == pytest.approx(132 * config.PIECE_PRICE_KZT)
 
     ws = wb["Потери"]
     total_row = next(i for i in range(4, 20) if ws.cell(row=i, column=1).value.startswith("Итого"))
     assert evaluate(ws, f"B{total_row}") == pytest.approx(1800)       # теоретический максимум S01
-    assert evaluate(ws, "C4") == pytest.approx(1368 / 1800)           # доля годных
+    assert evaluate(ws, "D4") == pytest.approx(1368 / 1800)           # доля годных
+    assert evaluate(ws, "C5") == pytest.approx(72 * config.PIECE_PRICE_KZT)   # брак в тенге
+    assert evaluate(ws, f"C{total_row}") == pytest.approx(1800 * config.PIECE_PRICE_KZT)
+
+    # цену можно передать из интерфейса: ?price_kzt=450
+    ws = load_workbook(io.BytesIO(client.get("/api/shifts/S01/export.xlsx?price_kzt=450").content))["Итоги"]
+    assert evaluate(ws, "B20") == 450 and evaluate(ws, "B21") == 132 * 450
+    assert client.get("/api/shifts/S01/export.xlsx?price_kzt=-1").status_code == 422
 
     ws = wb["Остановки"]
     rows = list(ws.iter_rows(min_row=2, values_only=True))

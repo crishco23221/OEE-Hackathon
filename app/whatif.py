@@ -21,6 +21,14 @@ from __future__ import annotations
 STOP_PREFIX = "stop:"
 
 
+def _pieces(n: float) -> str:
+    """«изделие / изделия / изделий» по правилам русского языка."""
+    n = int(round(n))
+    if n % 10 == 1 and n % 100 != 11:
+        return "изделие"
+    return "изделия" if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14 else "изделий"
+
+
 def _base(rep: dict) -> dict | None:
     t, o, k = rep["time"], rep["output"], rep["oee"]
     observed = t["run_minutes"] + t["stop_minutes"]
@@ -50,7 +58,7 @@ def _levers(rep: dict) -> list[dict]:
                        "hint": f"{sc['count']} циклов дольше нормы"})
     if o["rejected"]:
         levers.append({"id": "quality", "label": "Брак", "kind": "quality", "unit": "%", "max": 100,
-                       "hint": f"{o['rejected']} изделий по сводке ОТК"})
+                       "hint": f"{o['rejected']} {_pieces(o['rejected'])} по сводке ОТК"})
     return levers
 
 

@@ -6,14 +6,17 @@ from __future__ import annotations
 
 import asyncio
 import csv
+import hashlib
+import hmac
 import re
 import sqlite3
 import threading
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -63,22 +66,55 @@ def _conn(request: Request) -> sqlite3.Connection:
     return request.app.state.conn
 
 
-# --- Роли. На этапе прототипа без логина и пароля: интерфейс передаёт выбранную роль
-# в заголовке X-Role (переключатель «Мастер / Администратор» в шапке страницы).
+# --- Роли. Интерфейс передаёт выбранную роль в заголовке X-Role (переключатель в шапке страницы).
 #   master - смотрит смены и дни, подтверждает или исправляет причины остановок;
 #   admin  - всё то же плюс загрузка CSV, запуск эмулятора и повторный анализ ИИ.
-# В пилоте заголовок заменяется настоящей авторизацией (вход через учётную запись завода).
+# Роль администратора закрыта паролем (OEE_ADMIN_PASSWORD): после входа (POST /api/login) браузер
+# получает ключ и шлёт его в заголовке X-Admin-Token. Без верного ключа запрос считается запросом мастера,
+# поэтому подставить «X-Role: admin» вручную не получится. В пилоте - вход через учётную запись завода.
 ROLES = {"master": "мастер", "admin": "администратор"}
+
+
+def _admin_token() -> str:
+    """Ключ администратора: подпись HMAC от пароля. Пароль в браузере не хранится, ключ не меняется
+    при перезапуске сервера и перестаёт действовать, как только пароль сменили."""
+    return hmac.new(config.ADMIN_PASSWORD.encode(), b"oee-admin-role", hashlib.sha256).hexdigest()
 
 
 def _role(request: Request) -> str:
     role = request.headers.get("X-Role", "master")
+    if role == "admin" and config.ADMIN_PASSWORD:
+        token = request.headers.get("X-Admin-Token", "")
+        if not hmac.compare_digest(token.encode(), _admin_token().encode()):
+            return "master"
     return role if role in ROLES else "master"
 
 
 def _require_admin(request: Request) -> None:
     if _role(request) != "admin":
-        raise HTTPException(403, "Доступно только администратору - переключите роль в шапке страницы")
+        raise HTTPException(403, "Доступно только администратору: выберите роль «Администратор» и введите пароль")
+
+
+class Login(BaseModel):
+    password: str = Field(max_length=200)
+
+
+@app.post("/api/login")
+def login(body: Login) -> dict:
+    """Вход администратора: верный пароль → ключ для заголовка X-Admin-Token."""
+    if not config.ADMIN_PASSWORD:
+        return {"token": ""}
+    if not hmac.compare_digest(body.password.encode(), config.ADMIN_PASSWORD.encode()):
+        time.sleep(1)               # замедляем перебор паролей
+        raise HTTPException(401, "Неверный пароль")
+    return {"token": _admin_token()}
+
+
+@app.get("/api/settings")
+def settings(request: Request) -> dict:
+    """Что нужно интерфейсу при загрузке: действующая роль, нужен ли пароль, цена изделия."""
+    return {"role": _role(request), "admin_password": bool(config.ADMIN_PASSWORD),
+            "piece_price_kzt": config.PIECE_PRICE_KZT}
 
 
 def _as_of(conn: sqlite3.Connection, shift_id: str) -> datetime | None:
@@ -142,10 +178,11 @@ def _xlsx(body: bytes, filename: str) -> Response:
 
 
 @app.get("/api/shifts/{shift_id}/export.xlsx")
-def shift_export(shift_id: str, request: Request) -> Response:
-    """Отчёт смены в Excel: итоги с формулами OEE, потери, остановки, медленные циклы."""
+def shift_export(shift_id: str, request: Request,
+                 price_kzt: float | None = Query(None, gt=0, le=1e9)) -> Response:
+    """Отчёт смены в Excel: итоги с формулами OEE, потери в изделиях и тенге, остановки, медленные циклы."""
     rep = shift_report(shift_id, request)
-    return _xlsx(shift_workbook(rep), f"oee_{re.sub(r'[^A-Za-z0-9_-]', '_', shift_id)}.xlsx")
+    return _xlsx(shift_workbook(rep, price_kzt or config.PIECE_PRICE_KZT), f"oee_{re.sub(r'[^A-Za-z0-9_-]', '_', shift_id)}.xlsx")
 
 
 @app.get("/api/export.xlsx")

@@ -4,7 +4,8 @@
   * «Итоги»   - исходные числа смены и живые формулы Excel для доступности, производительности,
                 качества и OEE. Формулы те же, что в app/oee.py, поэтому любое число можно
                 проверить или пересчитать прямо в файле (поменяйте «Работа, мин» - OEE пересчитается);
-  * «Потери»  - куда ушёл выпуск в изделиях (лента «Куда ушёл выпуск»);
+  * «Потери»  - куда ушёл выпуск в изделиях и в тенге (лента «Куда ушёл выпуск»); цена изделия -
+                ячейка на листе «Итоги», поменяйте её - тенге пересчитаются;
   * «Остановки» - каждая остановка: сообщение станка, заметка мастера, подсказка ИИ,
                 итоговая причина и кто её определил;
   * «Медленные циклы» - серии циклов дольше нормы.
@@ -107,7 +108,7 @@ def _save(wb: Workbook) -> bytes:
     return buf.getvalue()
 
 
-def shift_workbook(rep: dict) -> bytes:
+def shift_workbook(rep: dict, price_kzt: float) -> bytes:
     sh, t, o, k = rep["shift"], rep["time"], rep["output"], rep["oee"]
     wb = Workbook()
 
@@ -135,13 +136,15 @@ def shift_workbook(rep: dict) -> bytes:
         ("Качество", "=IF(B6=0,\"\",B8/B6)", PCT, "годные / произведено"),
         ("OEE", "=IF(OR(B15=\"\",B16=\"\",B17=\"\"),\"\",B15*B16*B17)", PCT, "доступность × производительность × качество"),
         ("Выполнение плана", "=IF(B5=0,\"\",B8/B5)", PCT, "годные / план"),
+        ("Цена изделия, ₸", price_kzt, INT, "цена годного изделия; поменяйте - тенге пересчитаются"),
+        ("Недовыпуск, ₸", "=B9*B20", INT, "недовыпуск × цена изделия"),
     ]
     _table(ws, 4, ["Показатель", "Значение", "Как считается"],
            [[name, val, how] for name, val, _, how in inputs], widths=[32, 14, 52])
     ws.auto_filter.ref = None
     for i, (_, _, fmt, _) in enumerate(inputs):
         ws.cell(row=5 + i, column=2).number_format = fmt
-    for r in (9, 18):          # недовыпуск и OEE - главное, выделяем
+    for r in (9, 18, 21):      # недовыпуск, OEE и недовыпуск в тенге - главное, выделяем
         for col in (1, 2, 3):
             ws.cell(row=r, column=col).fill = KEY_FILL
         ws.cell(row=r, column=2).font = Font(bold=True)
@@ -152,7 +155,7 @@ def shift_workbook(rep: dict) -> bytes:
         row += 1
         ws.cell(row=row, column=1, value="⚠ " + w).font = WARN_FONT
 
-    # ---------- Потери в изделиях ----------
+    # ---------- Потери в изделиях и тенге ----------
     ws = wb.create_sheet("Потери")
     ws["A1"] = f"Куда ушёл выпуск, смена {sh['shift_id']}: из {o['theoretical_max']:,.0f} изделий за плановое время".replace(",", " ")
     ws["A1"].font = TITLE_FONT
@@ -167,13 +170,16 @@ def shift_workbook(rep: dict) -> bytes:
     n = len(rows)
     total = 4 + n               # строка «Итого»: шапка в 3-й строке, данные с 4-й
     for i, r in enumerate(rows):
-        r.insert(2, f"=IF($B${total}=0,\"\",B{4 + i}/$B${total})")
-    last = _table(ws, 3, ["Куда", "Изделий", "Доля от максимума", "Пояснение"], rows,
-                  formats={2: INT, 3: PCT}, widths=[30, 12, 18, 40])
+        r.insert(2, f"=B{4 + i}*'Итоги'!$B$20")
+        r.insert(3, f"=IF($B${total}=0,\"\",B{4 + i}/$B${total})")
+    last = _table(ws, 3, ["Куда", "Изделий", "Тенге", "Доля от максимума", "Пояснение"], rows,
+                  formats={2: INT, 3: INT, 4: PCT}, widths=[30, 12, 14, 18, 40])
     ws.auto_filter.ref = None
     ws.cell(row=last, column=1, value="Итого (теоретический максимум)").font = Font(bold=True)
     ws.cell(row=last, column=2, value=f"=SUM(B4:B{last - 1})").number_format = INT
     ws.cell(row=last, column=2).font = Font(bold=True)
+    ws.cell(row=last, column=3, value=f"=SUM(C4:C{last - 1})").number_format = INT
+    ws.cell(row=last, column=3).font = Font(bold=True)
     ws.cell(row=last + 1, column=1, value="План годных")
     ws.cell(row=last + 1, column=2, value=o["target_good"]).number_format = INT
 

@@ -95,6 +95,19 @@ main { max-width: 1240px; margin: 0 auto; padding: 20px 20px 64px; }
 #exportShift::before { content: "↓ "; }
 #tvLink::before { content: "▣ "; }
 .board-export:hover { background: #2f383d; border-color: var(--board-muted); }
+/* переключатель «в изделиях / в тенге» и цена изделия */
+.unit-ctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.unit-switch { display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+.unit-switch button { border: 0; background: var(--panel); color: var(--muted); font: inherit; font-size: 13.5px; padding: 6px 11px; cursor: pointer; white-space: nowrap; }
+.unit-switch button[aria-pressed="true"] { background: var(--board); color: var(--board-ink); font-weight: 600; }
+.unit-ctl.dark .unit-switch { border-color: #56636a; }
+.unit-ctl.dark .unit-switch button { background: transparent; color: var(--board-muted); }
+.unit-ctl.dark .unit-switch button:hover { color: var(--board-ink); }
+.unit-ctl.dark .unit-switch button[aria-pressed="true"] { background: var(--panel); color: var(--ink); }
+.unit-price { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.unit-ctl.dark .unit-price { color: var(--board-muted); }
+.unit-price input { width: 86px; font: inherit; font-size: 14px; padding: 5px 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--panel); color: var(--ink); }
+.unit-ctl:not(.kzt) .unit-price { display: none; }
 .board-head { display: flex; align-items: baseline; gap: 6px 16px; flex-wrap: wrap; margin-bottom: 18px; }
 .board-head h1 { font-size: 20px; font-weight: 600; }
 .board-when { color: var(--board-muted); font-size: 14px; }
@@ -402,3 +415,13 @@ body.tv .tick { font-size: 15px; } body.tv .legend { font-size: 16px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* ---------- вход администратора ---------- */
+dialog.login { border: 1px solid var(--rule); border-radius: 10px; padding: 22px 24px 18px; width: min(400px, calc(100vw - 32px));
+  background: var(--panel); color: var(--ink); box-shadow: 0 12px 40px rgba(16,20,22,.35); }
+dialog.login::backdrop { background: rgba(16,20,22,.55); }
+dialog.login h2 { font-size: 19px; margin-bottom: 8px; }
+dialog.login label { display: block; font-size: 13px; color: var(--muted); margin-top: 14px; }
+dialog.login input { width: 100%; margin-top: 4px; font: inherit; padding: 9px 11px; border: 1px solid var(--rule); border-radius: 6px; background: #fff; color: var(--ink); }
+.login-error { color: var(--stop); min-height: 22px; font-size: 13.5px; margin-top: 6px; }
+.login-actions { display: flex; justify-content: flex-end; gap: 8px; }

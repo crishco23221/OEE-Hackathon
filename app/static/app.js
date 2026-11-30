@@ -10,17 +10,36 @@
  * У каждого блока ниже в комментарии указано, из каких таблиц и по какой формуле пришло число.
  */
 
-/* ===================== роль (вместо логина на этапе прототипа) ===================== */
-// Выбранная роль хранится в браузере и уходит на сервер в заголовке X-Role.
-// Мастер: разбор смен и решения по остановкам. Администратор: ещё загрузка CSV и эмулятор.
+/* ===================== роль ===================== */
+// Мастер: разбор смен и решения по остановкам, без пароля.
+// Администратор: ещё загрузка CSV, эмулятор и повторный анализ ИИ, по паролю.
+// Роль уходит на сервер в заголовке X-Role, ключ администратора после входа - в X-Admin-Token.
+// Сервер сам проверяет ключ (app/main.py, _role): без него запрос считается запросом мастера.
+// Ключ хранится до закрытия вкладки (sessionStorage), пароль в браузере не хранится.
 let role = "master";
-try { role = localStorage.getItem("oee-role") === "admin" ? "admin" : "master"; } catch { /* приватный режим */ }
+let adminToken = "";
+let settings = { admin_password: false, piece_price_kzt: 300 };   // уточняется GET /api/settings
+try {
+  role = localStorage.getItem("oee-role") === "admin" ? "admin" : "master";
+  adminToken = sessionStorage.getItem("oee-admin-token") || "";
+} catch { /* приватный режим */ }
 
 function applyRole() {
   document.body.classList.toggle("role-admin", role === "admin");
   document.body.classList.toggle("role-master", role === "master");
   document.getElementById("roleSelect").value = role;
 }
+
+/* ===================== потери: в изделиях или в тенге =====================
+ * Сервер считает потери в изделиях (r.losses_pieces и т.д.). В тенге = изделия × цена годного изделия.
+ * Цена по умолчанию - с сервера (OEE_PIECE_PRICE_KZT), на экране её можно поменять: она запоминается
+ * в браузере и уходит в отчёт Excel, где тенге тоже считаются формулой от ячейки «Цена изделия». */
+let unit = "pcs", price = 0;
+try {
+  unit = localStorage.getItem("oee-unit") === "kzt" ? "kzt" : "pcs";
+  price = Number(localStorage.getItem("oee-price")) || 0;
+} catch { /* не страшно */ }
+const piecePrice = () => price || settings.piece_price_kzt;
 
 const CAT = {
   breakdown:   { label: "Поломка",           color: "var(--c-breakdown)",   hint: "авария, ремонт, течь" },
@@ -45,7 +64,15 @@ const plural = (n, one, few, many) => {
   const m10 = n % 10, m100 = n % 100;
   return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many;
 };
-const longDate = (iso) => new Date(iso.slice(0, 10) + "T00:00:00").toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" });
+// Деньги: «39 600», от миллиона - «14,26 млн». Без знака ₸ - его добавляют там, где нужно.
+const tenge = (pcs) => {
+  const v = pcs * piecePrice();
+  return Math.abs(v) >= 1e6 ? Number((v / 1e6).toFixed(2)).toLocaleString("ru-RU") + " млн" : num(v);
+};
+const lossNum = (pcs) => (unit === "kzt" ? tenge(pcs) : num(pcs));                       // только число
+const lossStr = (pcs) => (unit === "kzt" ? `${tenge(pcs)} ₸`
+  : `${num(pcs)} ${plural(Math.round(pcs), "изделие", "изделия", "изделий")}`);           // число с единицей
+const longDate =(iso) => new Date(iso.slice(0, 10) + "T00:00:00").toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" });
 // Строки таблиц открываются и мышью, и с клавиатуры (Tab → Enter).
 function clickableRows(container, handler) {
   container.querySelectorAll("tr.row").forEach((tr) => {
@@ -56,7 +83,10 @@ function clickableRows(container, handler) {
 }
 
 async function api(path, opts = {}) {
-  const r = await fetch(path, { ...opts, headers: { ...(opts.headers || {}), "X-Role": role } });
+  const headers = { ...(opts.headers || {}), "X-Role": role };
+  if (adminToken) headers["X-Admin-Token"] = adminToken;
+  const r = await fetch(path, { ...opts, headers });
+  if (r.status === 403 && role === "admin") setRole("master", true);   // ключ устарел: пароль сменили
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
   return r.json();
 }
@@ -73,13 +103,88 @@ let openStopId = null;
 let chosenCat = null;
 
 applyRole();
-$("roleSelect").addEventListener("change", (e) => {
-  role = e.target.value;
+function setRole(next, dropToken = false) {
+  role = next;
+  if (dropToken) { adminToken = ""; try { sessionStorage.removeItem("oee-admin-token"); } catch { /* ок */ } }
   try { localStorage.setItem("oee-role", role); } catch { /* не страшно: роль просто не запомнится */ }
   applyRole();
   // мастер не видит вкладку загрузки - если она была открыта, возвращаемся к смене
   if (role === "master" && !$("tab-import").classList.contains("hidden")) showTab("shift");
+}
+$("roleSelect").addEventListener("change", (e) => {
+  if (e.target.value === "admin" && settings.admin_password && !adminToken) {
+    e.target.value = role;               // пока пароль не введён, роль не меняется
+    openLogin();
+  } else setRole(e.target.value);
 });
+
+/* Окно входа администратора: POST /api/login → ключ. Неверный пароль - сервер отвечает через секунду. */
+function openLogin() {
+  $("loginPassword").value = ""; $("loginError").textContent = "";
+  $("loginDialog").showModal();
+  $("loginPassword").focus();
+}
+$("loginCancel").addEventListener("click", () => $("loginDialog").close());
+$("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("loginSubmit").disabled = true; $("loginError").textContent = "";
+  try {
+    const r = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: $("loginPassword").value }) });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) { $("loginError").textContent = body.detail || "Не удалось войти"; $("loginPassword").select(); return; }
+    adminToken = body.token;
+    try { sessionStorage.setItem("oee-admin-token", adminToken); } catch { /* ключ живёт до перезагрузки */ }
+    $("loginDialog").close();
+    setRole("admin");
+  } catch { $("loginError").textContent = "Нет связи с сервером"; }
+  finally { $("loginSubmit").disabled = false; }
+});
+
+/* Переключатель «в изделиях / в тенге» - на табло смены и в сводке по дням, состояние общее. */
+function renderUnitControls() {
+  document.querySelectorAll(".unit-ctl").forEach((el) => {
+    if (!el.dataset.ready) {
+      el.dataset.ready = "1";
+      el.innerHTML = `<div class="unit-switch" role="group" aria-label="Считать потери">
+          <button type="button" data-unit="pcs">в изделиях</button><button type="button" data-unit="kzt">в тенге</button></div>
+        <label class="unit-price">цена изделия <input type="number" min="1" max="1000000" step="10" inputmode="numeric"> ₸</label>`;
+      el.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => setUnit(b.dataset.unit)));
+      el.querySelector("input").addEventListener("change", (e) => setPrice(e.target.value));
+    }
+    el.classList.toggle("kzt", unit === "kzt");
+    el.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.unit === unit)));
+    const inp = el.querySelector("input");
+    if (document.activeElement !== inp) inp.value = piecePrice();
+  });
+}
+function rerenderMoney() {
+  renderUnitControls();
+  if (report) renderShift(report);
+  if (lastDays) renderDayCards(lastDays);
+  updateExportLink();
+}
+function setUnit(u) {
+  unit = u;
+  try { localStorage.setItem("oee-unit", unit); } catch { /* ок */ }
+  rerenderMoney();
+}
+function setPrice(v) {
+  const n = Math.round(Number(v));
+  price = n >= 1 && n <= 1e6 ? n : 0;          // пусто или ерунда - вернуть цену по умолчанию
+  try { price ? localStorage.setItem("oee-price", String(price)) : localStorage.removeItem("oee-price"); } catch { /* ок */ }
+  rerenderMoney();
+}
+function updateExportLink() {
+  if (currentShift) $("exportShift").href = "/api/shifts/" + encodeURIComponent(currentShift) + "/export.xlsx?price_kzt=" + piecePrice();
+}
+
+/* Настройки сервера: нужен ли пароль, цена изделия и какую роль сервер на самом деле признаёт. */
+async function loadSettings() {
+  try { settings = await api("/api/settings"); } catch { return; }
+  if (settings.admin_password) $("roleSelect").querySelector('option[value="admin"]').textContent = "Администратор (пароль)";
+  if (role === "admin" && settings.role !== "admin") setRole("master", true);
+}
 
 /* ===================== вкладки и выбор смены ===================== */
 document.querySelectorAll(".tab").forEach((b) =>
@@ -100,6 +205,7 @@ function showTab(name) {
  *   недовыпуск    = Σ недовыпусков смен (перевыполнение одного станка не прячет отставание другого);
  *   простой       = Σ минут STOP из states, по причинам - по stop_decisions, иначе по stop_analysis.
  */
+let lastDays = null;      // последняя сводка по дням: перерисовать при смене изделий/тенге
 const dayLabel = (d, opts) => new Date(d + "T00:00:00").toLocaleDateString("ru-RU", opts);
 
 async function loadDays() {
@@ -110,6 +216,7 @@ async function loadDays() {
   if ($("daysMachine").options.length === 1) {
     $("daysMachine").innerHTML += r.machines.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join("");
   }
+  lastDays = r.days;
   renderDaysChart(r.days);
   renderDayCards(r.days);
 }
@@ -140,7 +247,7 @@ function renderDayCards(days) {
         <td><b>${esc(s.shift_id)}</b> · ${esc(s.machine_id)}<div class="hint">${esc(s.product)}, ${hhmm(s.start)}-${hhmm(s.end)}</div></td>
         <td class="num"><b>${pct(s.oee, 0)}</b></td>
         <td class="num hide-sm">${num(s.good)} / ${num(s.target_good)}</td>
-        <td class="num">${s.shortfall ? `<span style="color:var(--bad)">-${num(s.shortfall)}</span>` : "0"}</td>
+        <td class="num">${s.shortfall ? `<span style="color:var(--bad)">-${lossNum(s.shortfall)}</span>` : "0"}</td>
         <td class="num hide-sm">${fmtMin(s.stop_minutes)} мин${s.pending_stops ? ` <span class="flag">уточнить: ${s.pending_stops}</span>` : ""}</td>
       </tr>`).join("");
     const dayName = dayLabel(d.date, { weekday: "long", day: "numeric", month: "long" });
@@ -155,14 +262,14 @@ function renderDayCards(days) {
         <div><span>OEE за день</span><b>${pct(d.oee)}</b></div>
         <div><span>План годных</span><b>${num(d.target_good)}</b></div>
         <div><span>Факт годных</span><b>${num(d.good)}</b></div>
-        <div class="${d.shortfall ? "bad" : ""}"><span>Недовыпуск</span><b>${d.shortfall ? "-" + num(d.shortfall) : "0"}</b></div>
+        <div class="${d.shortfall ? "bad" : ""}"><span>Недовыпуск${unit === "kzt" ? ", ₸" : ""}</span><b>${d.shortfall ? "-" + lossNum(d.shortfall) : "0"}</b></div>
         <div><span>Простой</span><b>${fmtMin(d.stop_minutes)} мин</b></div>
       </div>
       <div class="src-label">Простой по причинам${d.pending_stops ? ` · <span class="flag">ждут уточнения: ${d.pending_stops}</span>` : ""}</div>
       <div class="stack">${stack}</div>
       <div class="stack-legend">${legend}</div>
       <table class="day-shifts">
-        <thead><tr><th>Смена</th><th class="num">OEE</th><th class="num hide-sm">Годные / план</th><th class="num">Недовыпуск</th><th class="num hide-sm">Простой</th></tr></thead>
+        <thead><tr><th>Смена</th><th class="num">OEE</th><th class="num hide-sm">Годные / план</th><th class="num">Недовыпуск${unit === "kzt" ? ", ₸" : ""}</th><th class="num hide-sm">Простой</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
     </section>`;
@@ -188,7 +295,7 @@ async function loadShift(id) {
   history.replaceState(null, "", "?" + (TV ? "tv=1&" : "") + "shift=" + encodeURIComponent(id));
   $("tvLink").href = "/?tv=1&shift=" + encodeURIComponent(id);
   // Отчёт смены в Excel (app/export.py): итоги с формулами OEE, потери, остановки, медленные циклы.
-  $("exportShift").href = "/api/shifts/" + encodeURIComponent(id) + "/export.xlsx";
+  updateExportLink();
   report = await api("/api/shifts/" + encodeURIComponent(id));
   renderShift(report);
 }
@@ -218,7 +325,10 @@ function renderShift(r) {
   // Если план перевыполнен, вместо недовыпуска показываем, сколько сделано сверх плана.
   const surplus = o.good - o.target_good;
   $("kShortLabel").textContent = o.shortfall ? "Недовыпуск" : "Сверх плана";
-  $("kShort").textContent = o.shortfall ? num(o.shortfall) : (surplus > 0 ? "+" + num(surplus) : "0");
+  $("kShort").textContent = o.shortfall ? lossNum(o.shortfall) : (surplus > 0 ? "+" + lossNum(surplus) : "0");
+  const shortPcs = o.shortfall || Math.max(0, surplus);
+  $("kShortUnit").textContent = unit === "kzt"
+    ? `тенге: ${num(shortPcs)} изд. × ${num(piecePrice())} ₸` : plural(Math.round(shortPcs), "изделие", "изделия", "изделий");
   $("kShort").parentElement.classList.toggle("met", !o.shortfall);
   $("kRejected").textContent = num(o.rejected);
   $("attainBar").style.width = Math.min(100, (o.plan_attainment || 0) * 100) + "%";
@@ -277,14 +387,16 @@ function renderLosses(r) {
   // Лента: ширина каждого куска - его доля от теоретического максимума. Вертикаль - план.
   const plan = Math.min(100, (o.target_good / max) * 100);
   $("lossTape").innerHTML = parts.map((p) =>
-    `<i class="${p.cls}" style="flex:${p.v} 0 0;${p.cls ? "" : "background:" + p.color}" title="${esc(p.name)}: ${num(p.v)} изд."></i>`).join("") +
+    `<i class="${p.cls}" style="flex:${p.v} 0 0;${p.cls ? "" : "background:" + p.color}" title="${esc(p.name)}: ${lossStr(p.v)}"></i>`).join("") +
     `<div class="tape-plan${plan > 75 ? " flip" : ""}" style="left:${plan}%"><span>план ${num(o.target_good)}</span></div>`;
-  $("lossTape").setAttribute("aria-label", parts.map((p) => `${p.name} ${num(p.v)}`).join(", "));
-  $("lossesHint").textContent = `в изделиях; максимум за плановое время - ${num(max)}`;
+  $("lossTape").setAttribute("aria-label", parts.map((p) => `${p.name} ${lossStr(p.v)}`).join(", "));
+  $("lossesHint").textContent = unit === "kzt"
+    ? `в тенге, изделие по ${num(piecePrice())} ₸; максимум за плановое время - ${tenge(max)} ₸`
+    : `в изделиях; максимум за плановое время - ${num(max)}`;
 
   $("lossList").innerHTML = parts.map((p) => `
     <div class="loss"><span class="name"><i class="sw" style="background:${p.color}"></i>${esc(p.name)}</span>
-      <span class="pcs">${p.key === "good" ? "" : "-"}${num(p.v)}</span><span class="why">${esc(p.why)}</span></div>`).join("");
+      <span class="pcs">${p.key === "good" ? "" : "-"}${lossNum(p.v)}${unit === "kzt" ? " ₸" : ""}</span><span class="why">${esc(p.why)}</span></div>`).join("");
 
   $("insight").innerHTML = insightText(r, stopCats);
 }
@@ -326,7 +438,7 @@ function renderWhatif(r) {
     const step = lv.kind === "stop" ? 1 : 5;
     const hint = lv.kind === "stop" ? `${fmtMin(lv.max)} мин простоя` : lv.hint;
     return `<label class="wi-lever">
-      <span class="wi-name"><i class="sw" style="background:${color}"></i>${esc(lv.label)}<small>${esc(hint)} · до +${num(lv.gain)} изд.</small></span>
+      <span class="wi-name"><i class="sw" style="background:${color}"></i>${esc(lv.label)}<small>${esc(hint)} · до +${unit === "kzt" ? tenge(lv.gain) + " ₸" : num(lv.gain) + " изд."}</small></span>
       <input type="range" min="0" max="${lv.max}" step="${step}" value="${wiAmounts[lv.id] || 0}" data-id="${esc(lv.id)}" style="--c:${color}">
       <output data-for="${esc(lv.id)}"></output></label>`;
   }).join("");
@@ -369,7 +481,7 @@ function updateWhatif() {
   const diff = Math.round(now.good - target);
   $("wiResult").innerHTML = `
     <div class="wi-fig"><span class="k">Годных</span><b>${num(base.good)}${changed ? ` → <em>${num(now.good)}</em>` : ""}</b><small>план ${num(target)}</small></div>
-    <div class="wi-fig"><span class="k">OEE</span><b>${pct(base.oee, 0)}${changed ? ` → <em>${pct(now.oee, 0)}</em>` : ""}</b><small>${changed ? `+${num(gain)} изделий` : "без изменений"}</small></div>
+    <div class="wi-fig"><span class="k">OEE</span><b>${pct(base.oee, 0)}${changed ? ` → <em>${pct(now.oee, 0)}</em>` : ""}</b><small>${changed ? `+${lossStr(gain)}` : "без изменений"}</small></div>
     <div class="wi-status ${met ? "met" : ""}">${met ? (diff > 0 ? `План выполнен, +${num(diff)} сверх` : "План выполнен") : `До плана не хватает ${num(-diff)}`}</div>
     <div class="wi-bar"><i style="width:${Math.min(100, base.good / max * 100)}%"></i><i class="add" style="width:${Math.min(100, gain / max * 100)}%"></i>
       <span style="left:${Math.min(100, target / max * 100)}%"></span></div>`;
@@ -396,16 +508,19 @@ function insightText(r, stopCats) {
     ["остановки", L.downtime], ["медленные циклы", L.speed], ["брак", L.quality], ["потеря связи", L.no_data],
   ].sort((a, b) => b[1] - a[1]);
   const [topName, topV] = losses[0];
+  const pcsWord = (n) => `${num(n)} ${plural(Math.round(n), "изделие", "изделия", "изделий")}`;
   let text = o.shortfall
-    ? `План не выполнен на <b>${num(o.shortfall)} ${plural(Math.round(o.shortfall), "изделие", "изделия", "изделий")}</b>. `
+    ? `План не выполнен на <b>${pcsWord(o.shortfall)}${unit === "kzt" ? ` = ${tenge(o.shortfall)} ₸` : ""}</b>. `
     : `План выполнен: ${num(o.good)} годных при плане ${num(o.target_good)}. `;
-  if (topV >= 0.5) text += `Больше всего выпуска забрали <b>${topName} - ${num(topV)} ${plural(Math.round(topV), "изделие", "изделия", "изделий")}</b>`;
+  // Масштаб для руководителя: если такие смены повторяются, 2 смены в день × 250 рабочих дней = 500 смен в год.
+  if (unit === "kzt" && o.shortfall) text += `Если так проходит каждая смена, это около <b>${tenge(o.shortfall * 500)} ₸ в год</b> (2 смены в день, 250 рабочих дней). `;
+  if (topV >= 0.5) text += `Больше всего выпуска забрали <b>${topName} - ${lossStr(topV)}</b>`;
   if (topName === "остановки" && stopCats.length) {
-    text += ` (${stopCats.map((c) => `${c.label.toLowerCase()} ${num(c.pieces)}`).join(", ")}).`;
+    text += ` (${stopCats.map((c) => `${c.label.toLowerCase()} ${lossNum(c.pieces)}`).join(", ")}).`;
     const worst = [...r.stops].sort((a, b) => b.minutes - a.minutes)[0];
     if (worst) {
       const pcs = worst.minutes * 60 / o.ideal_piece_s;
-      text += ` Самая дорогая остановка - ${hhmm(worst.start)}-${hhmm(worst.end)}: ${fmtMin(worst.minutes)} мин, это около ${num(pcs)} ${plural(Math.round(pcs), "изделия", "изделий", "изделий")}.`;
+      text += ` Самая дорогая остановка - ${hhmm(worst.start)}-${hhmm(worst.end)}: ${fmtMin(worst.minutes)} мин, это около ${unit === "kzt" ? tenge(pcs) + " ₸" : num(pcs) + " " + plural(Math.round(pcs), "изделия", "изделий", "изделий")}.`;
     }
     const recoverable = L.downtime * (k.performance || 0) * (k.quality || 0);
     if (o.shortfall && recoverable >= o.shortfall) text += " Без остановок план был бы выполнен.";
@@ -511,6 +626,7 @@ function renderCalc(r) {
     ["Проверка OEE", `годные / теор. максимум = ${num(o.good)} / ${num(o.theoretical_max)}`, pct(o.good / o.theoretical_max, 2)],
     ["Недовыпуск", `план ${num(o.target_good)} - факт ${num(o.good)}`, `${num(o.shortfall)} изд.`],
   ];
+  if (unit === "kzt") rows.push(["Недовыпуск в тенге", `${num(o.shortfall)} изд. × ${num(piecePrice())} ₸ за изделие`, `${tenge(o.shortfall)} ₸`]);
   if (t.coverage != null && t.coverage < 0.999) rows.splice(3, 0, ["Покрытие данными", "(работа + остановки) / плановое время", pct(t.coverage)]);
   $("calcBody").innerHTML = `<table>${rows.map(([a, f, v]) => `<tr><td>${a}<div class="formula">${f}</div></td><td>${v}</td></tr>`).join("")}</table>
     <p class="hint">Минуты простоя берутся по границам STOP. Интервалы «нет связи» не считаются ни работой, ни простоем - они показаны отдельно как покрытие данными.</p>`;
@@ -547,7 +663,9 @@ async function fillDrawer(s, resetChoice) {
   $("dTime").textContent = `${hhmm(s.start)} - ${hhmm(s.end)}`;
   $("dMinutes").textContent = fmtMin(s.minutes);
   // Цена остановки в изделиях: минуты простоя / идеальное время изделия (как в ленте потерь).
-  $("dPieces").textContent = report ? `≈ ${num(s.minutes * 60 / report.output.ideal_piece_s)} изд. недоделано` : "";
+  const lostPcs = report ? s.minutes * 60 / report.output.ideal_piece_s : 0;
+  $("dPieces").textContent = !report ? "" : unit === "kzt"
+    ? `≈ ${tenge(lostPcs)} ₸ (${num(lostPcs)} изд. недоделано)` : `≈ ${num(lostPcs)} изд. недоделано`;
   const details = s.ai ? JSON.parse(s.ai.details_json) : {};
   $("dMessage").innerHTML = s.messages.length
     ? s.messages.map((m) => `${esc(m.message)}<span class="meta">${hhmm(m.time)}:${m.time.slice(17, 19)} · ${esc(m.record_id)}</span>`).join("")
@@ -705,7 +823,7 @@ $("importForm").addEventListener("submit", async (e) => {
 // Прямые ссылки: ?shift=S04&stop=S04-D2 открывает карточку остановки, ?tab=days - сводку по дням.
 // Параметры читаем до загрузки: loadShift переписывает адрес на ?shift=….
 const q = new URLSearchParams(location.search);
-loadShiftList().then(() => {
+loadSettings().then(() => { renderUnitControls(); return loadShiftList(); }).then(() => {
   if (q.get("tab") && document.querySelector(`.tab[data-tab="${q.get("tab")}"]`)) showTab(q.get("tab"));
   if (q.get("stop")) openStop(q.get("stop"));
 });
