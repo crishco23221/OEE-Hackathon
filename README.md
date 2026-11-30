@@ -1,5 +1,7 @@
 # Почему станок не выполнил план — прототип разбора смены ТПА
 
+[![tests](https://github.com/crishco23221/OEE-Hackathon/actions/workflows/tests.yml/badge.svg)](https://github.com/crishco23221/OEE-Hackathon/actions/workflows/tests.yml)
+
 Прототип для кейса **№ 2 «OEE»** (KDR&Arida) на AI Industry Hackathon by SKO Hub.
 
 > **Коротко.** За смену термопластавтомат TPA-01 должен был выпустить 1 500 годных изделий,
