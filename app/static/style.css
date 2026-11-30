@@ -26,6 +26,8 @@ code { background: #eef1f4; padding: 1px 6px; border-radius: 6px; font-size: 13p
 .tab { border: 0; background: none; padding: 8px 14px; border-radius: 8px; font: inherit; color: var(--muted); cursor: pointer; }
 .tab:hover { background: #eef1f4; }
 .tab.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.role-picker { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+body.role-master .admin-only, body.role-admin .master-only { display: none !important; }
 .shift-picker { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
 select, input[type=text] { font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); }
 
@@ -202,6 +204,8 @@ table.day-shifts { width: 100%; border-collapse: collapse; font-size: 14px; }
   .topbar { padding: 10px 16px; gap: 10px; position: static; }
   .shift-picker { margin-left: 0; width: 100%; }
   .shift-picker select { flex: 1; min-width: 0; width: 100%; }
+  .role-picker { width: 100%; }
+  .role-picker select { flex: 1; }
   main { padding: 16px; }
   .live-kpis { grid-template-columns: 1fr 1fr; }
 }

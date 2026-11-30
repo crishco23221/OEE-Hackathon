@@ -60,6 +60,24 @@ def _conn(request: Request) -> sqlite3.Connection:
     return request.app.state.conn
 
 
+# --- Роли. На этапе прототипа без логина и пароля: интерфейс передаёт выбранную роль
+# в заголовке X-Role (переключатель «Мастер / Администратор» в шапке страницы).
+#   master — смотрит смены и дни, подтверждает или исправляет причины остановок;
+#   admin  — всё то же плюс загрузка CSV, запуск эмулятора и повторный анализ ИИ.
+# В пилоте заголовок заменяется настоящей авторизацией (вход через учётную запись завода).
+ROLES = {"master": "мастер", "admin": "администратор"}
+
+
+def _role(request: Request) -> str:
+    role = request.headers.get("X-Role", "master")
+    return role if role in ROLES else "master"
+
+
+def _require_admin(request: Request) -> None:
+    if _role(request) != "admin":
+        raise HTTPException(403, "Доступно только администратору — переключите роль в шапке страницы")
+
+
 def _as_of(conn: sqlite3.Connection, shift_id: str) -> datetime | None:
     """Для живой смены — время последнего полученного события."""
     open_state = conn.execute("SELECT 1 FROM states WHERE shift_id=? AND end IS NULL", (shift_id,)).fetchone()
@@ -115,7 +133,6 @@ def days(request: Request, machine_id: str | None = None) -> dict:
 
 class Decision(BaseModel):
     category: str
-    decided_by: str = Field(default="мастер", max_length=100)
     comment: str | None = Field(default=None, max_length=500)
 
 
@@ -130,7 +147,7 @@ def decide(record_id: str, body: Decision, request: Request) -> dict:
     with _lock, conn:
         conn.execute("INSERT INTO stop_decisions (stop_record_id, shift_id, category, decided_by, comment, decided_at) "
                      "VALUES (?, ?, ?, ?, ?, ?)",
-                     (record_id, stop["shift_id"], body.category, body.decided_by, body.comment,
+                     (record_id, stop["shift_id"], body.category, ROLES[_role(request)], body.comment,
                       datetime.now(timezone.utc).isoformat(timespec="seconds")))
     broker.publish({"decision": {"shift_id": stop["shift_id"], "record_id": record_id}})
     return shift_report(stop["shift_id"], request)
@@ -146,6 +163,7 @@ def decision_history(record_id: str, request: Request) -> list[dict]:
 
 @app.post("/api/shifts/{shift_id}/reanalyze")
 def reanalyze(shift_id: str, request: Request) -> dict:
+    _require_admin(request)
     with _lock:
         n = analyze_shift(_conn(request), shift_id, force=True)
     return {"analyzed": n}
@@ -154,6 +172,7 @@ def reanalyze(shift_id: str, request: Request) -> dict:
 @app.post("/api/import")
 async def import_csv(request: Request, files: list[UploadFile] = File(...)) -> dict:
     """Загрузка выгрузок цеха: любые из shifts/states/messages/notes/quality/cycles/planned_breaks.csv."""
+    _require_admin(request)
     sources, skipped = {}, []
     for f in files:
         name = Path(f.filename or "").stem
@@ -194,6 +213,7 @@ def start_emulator(body: EmulatorRun, request: Request) -> dict:
     global _emulator_thread
     from emulator.emulator import build_events, run
 
+    _require_admin(request)
     if _emulator_thread and _emulator_thread.is_alive():
         raise HTTPException(409, "Эмулятор уже работает — дождитесь конца смены")
     data_dir = next((d for d in config.DATA_DIRS

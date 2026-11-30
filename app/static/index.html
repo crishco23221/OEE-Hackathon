@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Разбор смены ТПА</title>
-  <link rel="stylesheet" href="/static/style.css?v=5">
+  <link rel="stylesheet" href="/static/style.css?v=6">
 </head>
 <body>
 <header class="topbar">
@@ -19,10 +19,17 @@
     <button class="tab active" data-tab="shift" role="tab">Смена</button>
     <button class="tab" data-tab="days" role="tab">По дням</button>
     <button class="tab" data-tab="live" role="tab">Живой поток</button>
-    <button class="tab" data-tab="import" role="tab">Загрузка данных</button>
+    <button class="tab admin-only" data-tab="import" role="tab">Загрузка данных</button>
   </nav>
   <label class="shift-picker">Смена
     <select id="shiftSelect"></select>
+  </label>
+  <!-- Переключатель ролей вместо логина: для удобства жюри на этапе прототипа -->
+  <label class="role-picker">Роль
+    <select id="roleSelect">
+      <option value="master">Мастер</option>
+      <option value="admin">Администратор</option>
+    </select>
   </label>
 </header>
 
@@ -107,7 +114,10 @@
 
   <!-- ===================== ЖИВОЙ ПОТОК ===================== -->
   <section id="tab-live" class="tabpanel hidden">
-    <div class="card">
+    <div class="card master-only">
+      <p class="hint" style="margin:0">Здесь появляются события станка в реальном времени. Запустить эмулятор может администратор — переключите роль в шапке.</p>
+    </div>
+    <div class="card admin-only">
       <div class="card-head"><h2>Эмулятор ТПА</h2><span class="hint">воспроизводит смену в ускоренном времени и передаёт события в систему</span></div>
       <div class="live-controls">
         <label>Исходная смена <select id="emuShift"></select></label>
@@ -173,6 +183,6 @@
   <div class="history"><div class="src-label">История решений</div><ol id="dHistory"></ol></div>
 </aside>
 
-<script src="/static/app.js?v=5"></script>
+<script src="/static/app.js?v=6"></script>
 </body>
 </html>

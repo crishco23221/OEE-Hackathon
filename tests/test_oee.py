@@ -97,11 +97,26 @@ def test_import_is_idempotent_and_keeps_decisions(client):
     client.post("/api/stops/S01-D0/decision", json={"category": "other"})
     files = [("files", (f"{t}.csv", (config.DATA_DIRS[0] / f"{t}.csv").read_bytes(), "text/csv"))
              for t in ("shifts", "states", "messages", "notes", "quality", "cycles", "planned_breaks")]
-    res = client.post("/api/import", files=files).json()
+    res = client.post("/api/import", files=files, headers={"X-Role": "admin"}).json()
     assert res["errors"] == []
     r = client.get("/api/shifts/S01").json()
     assert next(s for s in r["stops"] if s["record_id"] == "S01-D0")["category"] == "other"
     assert r["output"]["cycles_count"] == 720
+
+
+def test_roles(client):
+    """Мастер решает по остановкам, но не загружает данные и не запускает эмулятор."""
+    files = [("files", ("shifts.csv", (config.DATA_DIRS[0] / "shifts.csv").read_bytes(), "text/csv"))]
+    assert client.post("/api/import", files=files).status_code == 403                       # по умолчанию — мастер
+    assert client.post("/api/import", files=files, headers={"X-Role": "master"}).status_code == 403
+    assert client.post("/api/emulator/start", json={"speed": 100}).status_code == 403
+    assert client.post("/api/shifts/S01/reanalyze").status_code == 403
+    assert client.post("/api/shifts/S01/reanalyze", headers={"X-Role": "admin"}).status_code == 200
+
+    client.post("/api/stops/S01-D0/decision", json={"category": "other"})
+    client.post("/api/stops/S01-D0/decision", json={"category": "breakdown"}, headers={"X-Role": "admin"})
+    hist = client.get("/api/stops/S01-D0/decisions").json()
+    assert [h["decided_by"] for h in hist] == ["администратор", "мастер"]
 
 
 def test_daily_summary(client):
