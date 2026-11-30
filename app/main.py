@@ -31,7 +31,7 @@ from .timeutil import parse_ts
 
 STATIC = Path(__file__).parent / "static"
 # Одно соединение SQLite на процесс: обращения из потоков пула сериализуем.
-# Для прототипа этого достаточно; при переходе на PostgreSQL — пул соединений.
+# Для прототипа этого достаточно; при переходе на PostgreSQL - пул соединений.
 _lock = threading.RLock()
 
 
@@ -55,7 +55,7 @@ async def lifespan(app: FastAPI):
     app.state.conn.close()
 
 
-app = FastAPI(title="KDR OEE — разбор смены ТПА", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="KDR OEE - разбор смены ТПА", version="1.0.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
@@ -65,8 +65,8 @@ def _conn(request: Request) -> sqlite3.Connection:
 
 # --- Роли. На этапе прототипа без логина и пароля: интерфейс передаёт выбранную роль
 # в заголовке X-Role (переключатель «Мастер / Администратор» в шапке страницы).
-#   master — смотрит смены и дни, подтверждает или исправляет причины остановок;
-#   admin  — всё то же плюс загрузка CSV, запуск эмулятора и повторный анализ ИИ.
+#   master - смотрит смены и дни, подтверждает или исправляет причины остановок;
+#   admin  - всё то же плюс загрузка CSV, запуск эмулятора и повторный анализ ИИ.
 # В пилоте заголовок заменяется настоящей авторизацией (вход через учётную запись завода).
 ROLES = {"master": "мастер", "admin": "администратор"}
 
@@ -78,11 +78,11 @@ def _role(request: Request) -> str:
 
 def _require_admin(request: Request) -> None:
     if _role(request) != "admin":
-        raise HTTPException(403, "Доступно только администратору — переключите роль в шапке страницы")
+        raise HTTPException(403, "Доступно только администратору - переключите роль в шапке страницы")
 
 
 def _as_of(conn: sqlite3.Connection, shift_id: str) -> datetime | None:
-    """Для живой смены — время последнего полученного события."""
+    """Для живой смены - время последнего полученного события."""
     open_state = conn.execute("SELECT 1 FROM states WHERE shift_id=? AND end IS NULL", (shift_id,)).fetchone()
     if not open_state:
         return None
@@ -129,7 +129,7 @@ def shift_report(shift_id: str, request: Request) -> dict:
 
 @app.get("/api/days")
 def days(request: Request, machine_id: str | None = None) -> dict:
-    """Сводка по дням: OEE, план/факт, простой по причинам; внутри — смены дня."""
+    """Сводка по дням: OEE, план/факт, простой по причинам; внутри - смены дня."""
     with _lock:
         return daily_summary(_conn(request), machine_id or None)
 
@@ -245,7 +245,7 @@ def start_emulator(body: EmulatorRun, request: Request) -> dict:
 
     _require_admin(request)
     if _emulator_thread and _emulator_thread.is_alive():
-        raise HTTPException(409, "Эмулятор уже работает — дождитесь конца смены")
+        raise HTTPException(409, "Эмулятор уже работает - дождитесь конца смены")
     def has_shift(d: Path) -> bool:
         f = d / "shifts.csv"
         return f.exists() and any(row.get("shift_id") == body.source_shift
@@ -257,7 +257,7 @@ def start_emulator(body: EmulatorRun, request: Request) -> dict:
     live_id = f"{body.source_shift}-LIVE"
     events = build_events(data_dir, body.source_shift, live_id)
     # Шлём события напрямую в этот процесс, а не через внешний адрес:
-    # на хостинге внешний адрес идёт через прокси (https), а локальный порт — всегда доступен.
+    # на хостинге внешний адрес идёт через прокси (https), а локальный порт - всегда доступен.
     port = request.scope.get("server", (None, 8000))[1]
     base_url = f"http://127.0.0.1:{port}"
     _emulator_thread = threading.Thread(target=run, args=(base_url, events, body.speed, True, config.EVENTS_TOKEN),

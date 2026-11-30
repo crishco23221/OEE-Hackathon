@@ -4,7 +4,7 @@
 
 Две оценки точности:
   * 5-fold кросс-валидация на обучающих примерах (ml/train_data.csv);
-  * отложенная выборка ml/holdout.csv — 40 фраз, написанных отдельно и НЕ входящих в обучение.
+  * отложенная выборка ml/holdout.csv - 40 фраз, написанных отдельно и НЕ входящих в обучение.
     Она ближе всего к работе на новых сменах: модель видит эти формулировки впервые.
 """
 from __future__ import annotations
@@ -39,7 +39,7 @@ def main() -> None:
     acc, errors = holdout_accuracy(model)
     print(f"Отложенная выборка (новые фразы, не из обучения): {acc:.1%}")
     for text, want, got in errors:
-        print(f"  ошибка: «{text}» — ожидалось {want}, модель: {got}")
+        print(f"  ошибка: «{text}» - ожидалось {want}, модель: {got}")
 
     config.MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump(model, config.MODEL_PATH)

@@ -107,7 +107,7 @@ def test_import_is_idempotent_and_keeps_decisions(client):
 def test_roles(client):
     """Мастер решает по остановкам, но не загружает данные и не запускает эмулятор."""
     files = [("files", ("shifts.csv", (config.DATA_DIRS[0] / "shifts.csv").read_bytes(), "text/csv"))]
-    assert client.post("/api/import", files=files).status_code == 403                       # по умолчанию — мастер
+    assert client.post("/api/import", files=files).status_code == 403                       # по умолчанию - мастер
     assert client.post("/api/import", files=files, headers={"X-Role": "master"}).status_code == 403
     assert client.post("/api/emulator/start", json={"speed": 100}).status_code == 403
     assert client.post("/api/shifts/S01/reanalyze").status_code == 403

@@ -1,14 +1,14 @@
 """Выгрузка в Excel (.xlsx): отчёт по смене и сводка за период.
 
-Отчёт смены — то же, что на экране «Смена», в виде, привычном для планового отдела:
-  * «Итоги»   — исходные числа смены и живые формулы Excel для доступности, производительности,
+Отчёт смены - то же, что на экране «Смена», в виде, привычном для планового отдела:
+  * «Итоги»   - исходные числа смены и живые формулы Excel для доступности, производительности,
                 качества и OEE. Формулы те же, что в app/oee.py, поэтому любое число можно
-                проверить или пересчитать прямо в файле (поменяйте «Работа, мин» — OEE пересчитается);
-  * «Потери»  — куда ушёл выпуск в изделиях (лента «Куда ушёл выпуск»);
-  * «Остановки» — каждая остановка: сообщение станка, заметка мастера, подсказка ИИ,
+                проверить или пересчитать прямо в файле (поменяйте «Работа, мин» - OEE пересчитается);
+  * «Потери»  - куда ушёл выпуск в изделиях (лента «Куда ушёл выпуск»);
+  * «Остановки» - каждая остановка: сообщение станка, заметка мастера, подсказка ИИ,
                 итоговая причина и кто её определил;
-  * «Медленные циклы» — серии циклов дольше нормы.
-Сводка за период — листы «По дням», «Смены» и «Остановки» по всем сменам из CSV.
+  * «Медленные циклы» - серии циклов дольше нормы.
+Сводка за период - листы «По дням», «Смены» и «Остановки» по всем сменам из CSV.
 
 Файлы строятся в памяти через openpyxl и сразу отдаются браузеру, на диск ничего не пишется.
 """
@@ -28,7 +28,7 @@ from .oee import UNCLASSIFIED
 LABELS = {**config.CATEGORIES, UNCLASSIFIED: "Требует уточнения"}
 SOURCE = {"master": "Мастер", "ai": "ИИ", "pending": "Ждёт решения мастера"}
 
-# Оформление: те же цвета, что в интерфейсе (табло — графит, остановка — красный).
+# Оформление: те же цвета, что в интерфейсе (табло - графит, остановка - красный).
 HEAD_FILL = PatternFill("solid", fgColor="262C30")
 HEAD_FONT = Font(bold=True, color="FFFFFF")
 TITLE_FONT = Font(bold=True, size=14)
@@ -77,9 +77,9 @@ def _stop_rows(rep: dict, with_shift: bool) -> list[list]:
         row = [
             s["record_id"], _dt(s["start"]), _dt(s["end"]), s["minutes"],
             round(s["minutes"] * 60 / piece_s) if piece_s else None,
-            "; ".join(m["message"] for m in s["messages"]) or "—",
-            "; ".join(n["comment"] for n in s["notes"]) or "—",
-            LABELS.get(ai.get("category"), "—") if ai else "—",
+            "; ".join(m["message"] for m in s["messages"]) or "-",
+            "; ".join(n["comment"] for n in s["notes"]) or "-",
+            LABELS.get(ai.get("category"), "-") if ai else "-",
             ai.get("confidence"),
             LABELS.get(s["category"], s["category"]),
             SOURCE.get(s["category_source"], s["category_source"]),
@@ -116,15 +116,15 @@ def shift_workbook(rep: dict) -> bytes:
     ws.title = "Итоги"
     ws["A1"] = f"Разбор смены {sh['shift_id']}, станок {sh['machine_id']}"
     ws["A1"].font = TITLE_FONT
-    ws["A2"] = (f"{sh['product']}, {_dt(sh['start']):%d.%m.%Y %H:%M}–{_dt(sh['end']):%H:%M}"
+    ws["A2"] = (f"{sh['product']}, {_dt(sh['start']):%d.%m.%Y %H:%M}-{_dt(sh['end']):%H:%M}"
                 + (" · смена ещё идёт, данные на момент выгрузки" if rep["in_progress"] else ""))
-    # Строки 5…: показатель, значение, как считается. Ссылки на ячейки ниже — по номерам этих строк.
+    # Строки 5…: показатель, значение, как считается. Ссылки на ячейки ниже - по номерам этих строк.
     inputs = [
         ("План годных, шт", o["target_good"], INT, "shifts.target_good"),
         ("Произведено, шт", o["produced"], INT, "сводка ОТК (quality.produced)"),
         ("Брак, шт", o["rejected"], INT, "сводка ОТК (quality.rejected)"),
-        ("Годные, шт", "=B6-B7", INT, "произведено − брак"),
-        ("Недовыпуск, шт", "=MAX(0,B5-B8)", INT, "план − годные"),
+        ("Годные, шт", "=B6-B7", INT, "произведено - брак"),
+        ("Недовыпуск, шт", "=MAX(0,B5-B8)", INT, "план - годные"),
         ("Плановое время, мин", t["planned_minutes"], DEC, "смена минус плановые перерывы"),
         ("Работа, мин", t["run_minutes"], DEC, "сумма состояний RUN"),
         ("Остановки, мин", t["stop_minutes"], DEC, "сумма состояний STOP"),
@@ -141,12 +141,12 @@ def shift_workbook(rep: dict) -> bytes:
     ws.auto_filter.ref = None
     for i, (_, _, fmt, _) in enumerate(inputs):
         ws.cell(row=5 + i, column=2).number_format = fmt
-    for r in (9, 18):          # недовыпуск и OEE — главное, выделяем
+    for r in (9, 18):          # недовыпуск и OEE - главное, выделяем
         for col in (1, 2, 3):
             ws.cell(row=r, column=col).fill = KEY_FILL
         ws.cell(row=r, column=2).font = Font(bold=True)
     row = 5 + len(inputs) + 1
-    ws.cell(row=row, column=1, value="Значения доступности, производительности, качества и OEE — формулы Excel, "
+    ws.cell(row=row, column=1, value="Значения доступности, производительности, качества и OEE - формулы Excel, "
                                      "их можно проверить и пересчитать.").font = Font(italic=True, color="5D676C")
     for w in rep["warnings"]:
         row += 1

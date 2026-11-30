@@ -5,8 +5,8 @@
   2. Источник считается информативным, если модель уверена (≥ MIN_CONFIDENCE) и класс ≠ none.
   3. Оба информативны и совпадают          → причина подтверждена двумя источниками.
      Оба информативны и расходятся         → противоречие: предлагаем уточнить.
-                                              Подсказка — по заметке (она уточняет причину),
-                                              альтернатива — по сообщению станка.
+                                              Подсказка - по заметке (она уточняет причину),
+                                              альтернатива - по сообщению станка.
      Информативен один                     → причина по нему, уверенность ниже.
      Ни один                               → «иное», требуется уточнение мастером.
 """
@@ -50,8 +50,8 @@ def analyze_stop(messages: list[dict], notes: list[dict]) -> dict:
         category, alternative = note["label"], msg["label"]
         confidence = note["confidence"] * (1 - msg["confidence"] / 2)
         clarify = True
-        verdict = (f"Источники противоречат друг другу: станок — {LABELS_RU[msg['label']].lower()}, "
-                   f"мастер — {LABELS_RU[note['label']].lower()}. Предлагаем уточнить причину; "
+        verdict = (f"Источники противоречат друг другу: станок - {LABELS_RU[msg['label']].lower()}, "
+                   f"мастер - {LABELS_RU[note['label']].lower()}. Предлагаем уточнить причину; "
                    f"по умолчанию подсказываем вариант из заметки мастера.")
     elif note_ok:
         category, confidence, clarify = note["label"], note["confidence"] * 0.9, False
@@ -64,7 +64,7 @@ def analyze_stop(messages: list[dict], notes: list[dict]) -> dict:
                    "подробностей." if note else "Причина определена только по сообщению станка: "
                    "заметки мастера нет.")
         if clarify:
-            verdict += " Уверенность низкая — подтвердите причину."
+            verdict += " Уверенность низкая - подтвердите причину."
     else:
         category, confidence, clarify = "other", 0.0, True
         verdict = "Ни сообщение станка, ни заметка мастера не называют причину. Уточните её у смены."
@@ -83,7 +83,7 @@ def analyze_stop(messages: list[dict], notes: list[dict]) -> dict:
 
 
 def analyze_shift(conn: sqlite3.Connection, shift_id: str, force: bool = False) -> int:
-    """Анализирует закрытые остановки смены, у которых ещё нет вывода (или все — при force)."""
+    """Анализирует закрытые остановки смены, у которых ещё нет вывода (или все - при force)."""
     data = load_shift(conn, shift_id)
     if data is None:
         return 0

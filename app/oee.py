@@ -13,7 +13,7 @@
 приписываются ни работе, ни простою.
 
 Потери в штуках до теоретического максимума складываются точно:
-  теор. максимум − годные = простои + нет данных + замедление + брак.
+  теор. максимум - годные = простои + нет данных + замедление + брак.
 """
 from __future__ import annotations
 
@@ -102,12 +102,12 @@ def compute(data: ShiftData, as_of: datetime | None = None) -> dict:
     uncovered_s = max(0.0, planned_s - observed_s - no_signal_s)
     missing_s = no_signal_s + uncovered_s
     if no_signal_s:
-        warnings.append(f"Связь со станком терялась на {no_signal_s / 60:.0f} мин — эти минуты не "
+        warnings.append(f"Связь со станком терялась на {no_signal_s / 60:.0f} мин - эти минуты не "
                         f"отнесены ни к работе, ни к простою.")
     if uncovered_s > 1:
         warnings.append(f"{uncovered_s / 60:.0f} мин планового времени не покрыты журналом состояний.")
     if abs(observed_s + no_signal_s - planned_s) > 1 and observed_s + no_signal_s > planned_s:
-        warnings.append("Сумма состояний больше планового времени — проверьте planned_seconds и перерывы.")
+        warnings.append("Сумма состояний больше планового времени - проверьте planned_seconds и перерывы.")
 
     # --- выпуск и брак
     cycles_produced = sum(c["produced"] for c in data.cycles)

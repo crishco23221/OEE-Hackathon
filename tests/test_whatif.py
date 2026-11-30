@@ -19,9 +19,9 @@ def client(tmp_path, monkeypatch):
 def test_s01_model_matches_fact_and_maximum(client):
     w = client.get("/api/shifts/S01").json()["whatif"]
     now = simulate(w["base"])
-    assert now["good"] == pytest.approx(1368)          # без изменений — ровно факт
+    assert now["good"] == pytest.approx(1368)          # без изменений - ровно факт
     assert now["oee"] == pytest.approx(0.76)
-    assert w["best_good"] == pytest.approx(1800)        # без всех потерь — теоретический максимум
+    assert w["best_good"] == pytest.approx(1800)        # без всех потерь - теоретический максимум
     assert {lv["label"] for lv in w["levers"]} == {"Поломка", "Ожидание сырья", "Медленные циклы", "Брак"}
 
 
@@ -40,5 +40,5 @@ def test_whatif_when_plan_met_or_unreachable(client):
     s04 = client.get("/api/shifts/S04").json()["whatif"]
     assert s04["current_good"] >= s04["target"] and s04["routes"] == []
     s10 = client.get("/api/shifts/S10").json()["whatif"]
-    # 100 минут без связи — даже без всех потерь план 3 650 недостижим
+    # 100 минут без связи - даже без всех потерь план 3 650 недостижим
     assert not s10["reachable"] and s10["best_good"] == pytest.approx(3500) and s10["routes"] == []

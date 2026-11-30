@@ -1,15 +1,15 @@
 """Классификатор причины остановки по тексту (сообщение станка или заметка мастера).
 
-Модель: TF-IDF по основам слов (1–2-граммы) + TF-IDF по символьным 3–5-граммам
+Модель: TF-IDF по основам слов (1-2-граммы) + TF-IDF по символьным 3-5-граммам
 → логистическая регрессия. Символьные n-граммы устойчивы к русским окончаниям и опечаткам,
 а словесные признаки дают человекочитаемое объяснение («давлен…», «бункер…»).
 
-Классы: breakdown, changeover, material, other и служебный none — «текст не содержит причины»
+Классы: breakdown, changeover, material, other и служебный none - «текст не содержит причины»
 («Цикл остановлен с панели», «Вернулись к работе»). none нужен, чтобы неинформативная запись
 не перетягивала решение на себя.
 
 Модель обучается за доли секунды на ml/train_data.csv и хранится в ml/stop_reason_model.joblib.
-Заменить её на дообученную на реальных данных завода — значит пополнить CSV и запустить
+Заменить её на дообученную на реальных данных завода - значит пополнить CSV и запустить
 `python -m ml.train`.
 """
 from __future__ import annotations
@@ -78,7 +78,7 @@ class StopReasonModel:
 
     def fit(self, texts: list[str], labels: list[str]) -> "StopReasonModel":
         with warnings.catch_warnings():
-            # sklearn 1.5 передаёт в новый scipy устаревший параметр iprint — на результат не влияет
+            # sklearn 1.5 передаёт в новый scipy устаревший параметр iprint - на результат не влияет
             warnings.filterwarnings("ignore", message="Unknown solver options")
             self.clf.fit(self._features(texts, fit=True), labels)
         digest = hashlib.sha1("\n".join(f"{t}|{l}" for t, l in zip(texts, labels)).encode()).hexdigest()[:8]
@@ -131,7 +131,7 @@ _model: StopReasonModel | None = None
 
 
 def get_model() -> StopReasonModel:
-    """Загружает сохранённую модель; если её нет или она старее обучающих данных — обучает заново."""
+    """Загружает сохранённую модель; если её нет или она старее обучающих данных - обучает заново."""
     global _model
     if _model is not None:
         return _model

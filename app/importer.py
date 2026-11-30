@@ -107,11 +107,11 @@ def _coerce(table: str, line_no: int, row: dict[str, str], report: ImportReport)
     return out
 
 
-MAX_ERRORS_PER_FILE = 5   # дальше — только счётчик, чтобы отчёт оставался читаемым
+MAX_ERRORS_PER_FILE = 5   # дальше - только счётчик, чтобы отчёт оставался читаемым
 
 
 def decode_csv(raw: bytes) -> str:
-    """Выгрузки бывают в UTF-8 (с BOM или без) и в Windows-1251 — так сохраняет русский Excel."""
+    """Выгрузки бывают в UTF-8 (с BOM или без) и в Windows-1251 - так сохраняет русский Excel."""
     try:
         return raw.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -119,7 +119,7 @@ def decode_csv(raw: bytes) -> str:
 
 
 def _delimiter(text: str) -> str:
-    """Русский Excel сохраняет CSV через точку с запятой; выгрузки системы — через запятую."""
+    """Русский Excel сохраняет CSV через точку с запятой; выгрузки системы - через запятую."""
     header = text.lstrip("﻿").split("\n", 1)[0]
     return ";" if header.count(";") > header.count(",") else ","
 
@@ -148,7 +148,7 @@ def import_tables(conn: sqlite3.Connection, sources: dict[str, str]) -> ImportRe
                 try:
                     conn.execute(sql, params)
                 except sqlite3.IntegrityError as exc:
-                    hint = " — смены нет в shifts.csv, загрузите его вместе с этим файлом" if "FOREIGN KEY" in str(exc) else ""
+                    hint = " - смены нет в shifts.csv, загрузите его вместе с этим файлом" if "FOREIGN KEY" in str(exc) else ""
                     report.errors.append(f"{table}.csv, строка {line_no}: {exc}{hint}")
                     continue
                 report.shift_ids.add(rec["shift_id"])

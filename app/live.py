@@ -24,7 +24,7 @@ from .analysis import analyze_shift
 
 
 class Broker:
-    """Простая in-process шина: каждому SSE-подписчику — своя очередь."""
+    """Простая in-process шина: каждому SSE-подписчику - своя очередь."""
 
     def __init__(self) -> None:
         self._subscribers: set[asyncio.Queue] = set()

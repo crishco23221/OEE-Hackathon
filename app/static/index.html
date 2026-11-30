@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Oswald:wght@500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css?v=10">
+  <link rel="stylesheet" href="/static/style.css?v=11">
 </head>
 <body>
 <header class="topbar">
@@ -47,7 +47,7 @@
     <!-- Табло смены: план/факт и OEE формулой. Единственный тёмный блок страницы. -->
     <section class="board" aria-label="Итоги смены">
       <div class="board-head">
-        <h1 id="shiftTitle">—</h1>
+        <h1 id="shiftTitle">-</h1>
         <span id="shiftWhen" class="board-when"></span>
         <div class="board-actions">
           <a class="board-export" id="exportShift" href="#" download>Скачать отчёт смены в Excel</a>
@@ -56,21 +56,21 @@
         </div>
       </div>
       <div class="board-figures">
-        <div class="fig fig-short"><span class="k" id="kShortLabel">Недовыпуск</span><span class="v" id="kShort">—</span><span class="u">изделий</span></div>
-        <div class="fig"><span class="k">План годных</span><span class="v" id="kTarget">—</span></div>
-        <div class="fig"><span class="k">Факт годных</span><span class="v" id="kGood">—</span></div>
-        <div class="fig"><span class="k">Брак</span><span class="v" id="kRejected">—</span></div>
+        <div class="fig fig-short"><span class="k" id="kShortLabel">Недовыпуск</span><span class="v" id="kShort">-</span><span class="u">изделий</span></div>
+        <div class="fig"><span class="k">План годных</span><span class="v" id="kTarget">-</span></div>
+        <div class="fig"><span class="k">Факт годных</span><span class="v" id="kGood">-</span></div>
+        <div class="fig"><span class="k">Брак</span><span class="v" id="kRejected">-</span></div>
       </div>
       <div class="attain"><div class="attain-bar"><i id="attainBar"></i></div><span id="attainText"></span></div>
 
       <div class="equation" aria-label="OEE как произведение трёх составляющих">
-        <div class="term term-oee"><span class="k">OEE</span><span class="v" id="kOee">—</span></div>
+        <div class="term term-oee"><span class="k">OEE</span><span class="v" id="kOee">-</span></div>
         <span class="op">=</span>
-        <div class="term"><span class="k">Доступность</span><span class="v" id="kA">—</span><small id="fA"></small></div>
+        <div class="term"><span class="k">Доступность</span><span class="v" id="kA">-</span><small id="fA"></small></div>
         <span class="op">×</span>
-        <div class="term"><span class="k">Производительность</span><span class="v" id="kP">—</span><small id="fP"></small></div>
+        <div class="term"><span class="k">Производительность</span><span class="v" id="kP">-</span><small id="fP"></small></div>
         <span class="op">×</span>
-        <div class="term"><span class="k">Качество</span><span class="v" id="kQ">—</span><small id="fQ"></small></div>
+        <div class="term"><span class="k">Качество</span><span class="v" id="kQ">-</span><small id="fQ"></small></div>
       </div>
     </section>
 
@@ -81,9 +81,9 @@
       <div id="lossList" class="loss-list"></div>
     </section>
 
-    <!-- «Что, если»: тренажёр плана. Расчёт и пути к плану — app/whatif.py, ползунки пересчитывают те же формулы здесь. -->
+    <!-- «Что, если»: тренажёр плана. Расчёт и пути к плану - app/whatif.py, ползунки пересчитывают те же формулы здесь. -->
     <section class="panel whatif" id="whatifPanel">
-      <div class="panel-head"><h2>Что, если…</h2><span class="hint">двигайте ползунки — сколько годных было бы, если убрать часть потерь</span></div>
+      <div class="panel-head"><h2>Что, если…</h2><span class="hint">двигайте ползунки - сколько годных было бы, если убрать часть потерь</span></div>
       <div class="wi-top">
         <div class="wi-result" id="wiResult" aria-live="polite"></div>
         <div class="wi-routes" id="wiRoutes"></div>
@@ -141,14 +141,14 @@
 
   <!-- ===================== ЖИВОЙ ПОТОК ===================== -->
   <section id="tab-live" class="tabpanel hidden">
-    <div class="note master-only">Здесь появляются события станка в реальном времени. Запустить эмулятор может администратор — переключите роль в шапке.</div>
+    <div class="note master-only">Здесь появляются события станка в реальном времени. Запустить эмулятор может администратор - переключите роль в шапке.</div>
     <section class="panel admin-only">
       <div class="panel-head"><h2>Эмулятор станка</h2><span class="hint">воспроизводит смену в ускоренном времени и передаёт события в систему, как настоящий станок</span></div>
       <div class="live-controls">
         <label class="picker">Исходная смена <select id="emuShift"></select></label>
         <label class="picker">Ускорение <select id="emuSpeed">
-          <option value="60">×60 — 8 мин</option><option value="120" selected>×120 — 4 мин</option>
-          <option value="240">×240 — 2 мин</option><option value="480">×480 — 1 мин</option></select></label>
+          <option value="60">×60 - 8 мин</option><option value="120" selected>×120 - 4 мин</option>
+          <option value="240">×240 - 2 мин</option><option value="480">×480 - 1 мин</option></select></label>
         <button class="btn primary" id="emuStart">Запустить смену</button>
       </div>
       <p class="hint" id="emuStatus"></p>
@@ -192,8 +192,8 @@
   <button class="close" id="drawerClose" aria-label="Закрыть">×</button>
   <div class="drawer-head">
     <div class="hint">Остановка</div>
-    <h2 id="dTime">—</h2>
-    <div class="duration"><b id="dMinutes">—</b> мин простоя <span id="dPieces"></span></div>
+    <h2 id="dTime">-</h2>
+    <div class="duration"><b id="dMinutes">-</b> мин простоя <span id="dPieces"></span></div>
   </div>
   <div class="sources">
     <div class="src"><div class="src-label">Сообщение станка</div><div id="dMessage" class="src-text"></div><div id="dMsgAi" class="src-ai"></div></div>
@@ -210,6 +210,6 @@
   <div class="history"><div class="src-label">История решений</div><ol id="dHistory"></ol></div>
 </aside>
 
-<script src="/static/app.js?v=12"></script>
+<script src="/static/app.js?v=13"></script>
 </body>
 </html>

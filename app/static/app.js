@@ -1,12 +1,12 @@
 "use strict";
 /*
  * Интерфейс мастера: экран смены, сводка по дням, карточка остановки, живой поток, загрузка CSV.
- * Без сборки и зависимостей — обычный JavaScript.
+ * Без сборки и зависимостей - обычный JavaScript.
  *
  * Откуда берутся числа. Страница сама ничего не считает: все метрики приходят готовыми из API,
- * а API считает их из таблиц SQLite (схема — docs/DB_SCHEMA.md):
- *   GET /api/shifts/{id} → app/oee.py, функция compute()      — всё для экрана смены;
- *   GET /api/days        → app/reports.py, daily_summary()     — сводка по дням.
+ * а API считает их из таблиц SQLite (схема - docs/DB_SCHEMA.md):
+ *   GET /api/shifts/{id} → app/oee.py, функция compute()      - всё для экрана смены;
+ *   GET /api/days        → app/reports.py, daily_summary()     - сводка по дням.
  * У каждого блока ниже в комментарии указано, из каких таблиц и по какой формуле пришло число.
  */
 
@@ -33,8 +33,8 @@ const CAT = {
 const SRC = { master: "мастер", ai: "ИИ", pending: "" };
 
 const $ = (id) => document.getElementById(id);
-const pct = (x, d = 1) => (x == null ? "—" : (x * 100).toFixed(d).replace(".", ",") + " %");
-const num = (x) => (x == null ? "—" : Math.round(x).toLocaleString("ru-RU"));
+const pct = (x, d = 1) => (x == null ? "-" : (x * 100).toFixed(d).replace(".", ",") + " %");
+const num = (x) => (x == null ? "-" : Math.round(x).toLocaleString("ru-RU"));
 const fmtMin = (m) => (Math.round(m * 10) / 10).toString().replace(".", ",");
 const hhmm = (iso) => iso.slice(11, 16);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -63,7 +63,7 @@ async function api(path, opts = {}) {
 
 /* Режим табло для цеха (?tv=1): только табло, потери и хронология, крупно, для телевизора у станков.
  * Обновляется сам: события станка приходят потоком (SSE), плюс полный пересчёт раз в 30 секунд.
- * Без ?shift= показывает идущую сейчас смену из живого потока, а когда начинается новая — переключается на неё. */
+ * Без ?shift= показывает идущую сейчас смену из живого потока, а когда начинается новая - переключается на неё. */
 const TV = new URLSearchParams(location.search).get("tv") === "1";
 if (TV) document.body.classList.add("tv");
 
@@ -77,7 +77,7 @@ $("roleSelect").addEventListener("change", (e) => {
   role = e.target.value;
   try { localStorage.setItem("oee-role", role); } catch { /* не страшно: роль просто не запомнится */ }
   applyRole();
-  // мастер не видит вкладку загрузки — если она была открыта, возвращаемся к смене
+  // мастер не видит вкладку загрузки - если она была открыта, возвращаемся к смене
   if (role === "master" && !$("tab-import").classList.contains("hidden")) showTab("shift");
 });
 
@@ -96,9 +96,9 @@ function showTab(name) {
  * выполняет тот же расчёт, что и для экрана смены (oee.compute), и складывает результаты:
  *   OEE дня       = Σ(OEE смены × наблюдаемое время смены) / Σ наблюдаемое время,
  *                   где наблюдаемое время = RUN + STOP из таблицы states;
- *   план / факт   = Σ shifts.target_good / Σ годных (quality.produced − quality.rejected);
+ *   план / факт   = Σ shifts.target_good / Σ годных (quality.produced - quality.rejected);
  *   недовыпуск    = Σ недовыпусков смен (перевыполнение одного станка не прячет отставание другого);
- *   простой       = Σ минут STOP из states, по причинам — по stop_decisions, иначе по stop_analysis.
+ *   простой       = Σ минут STOP из states, по причинам - по stop_decisions, иначе по stop_analysis.
  */
 const dayLabel = (d, opts) => new Date(d + "T00:00:00").toLocaleDateString("ru-RU", opts);
 
@@ -117,10 +117,10 @@ $("daysMachine").addEventListener("change", loadDays);
 
 function renderDaysChart(days) {
   if (!days.length) { $("daysChart").innerHTML = '<span class="hint">Нет смен</span>'; return; }
-  // Заштрихованный столбец — день с неполными данными (терялась связь со станком).
+  // Заштрихованный столбец - день с неполными данными (терялась связь со станком).
   $("daysChart").innerHTML = days.map((d) => `
-    <button class="dc-col${d.incomplete_data ? " partial" : ""}" data-date="${d.date}" title="Перейти к ${esc(dayLabel(d.date, { day: "numeric", month: "long" }))}${d.incomplete_data ? " — данные неполные" : ""}">
-      <span class="dc-val">${d.oee == null ? "—" : Math.round(d.oee * 100) + "%"}</span>
+    <button class="dc-col${d.incomplete_data ? " partial" : ""}" data-date="${d.date}" title="Перейти к ${esc(dayLabel(d.date, { day: "numeric", month: "long" }))}${d.incomplete_data ? " - данные неполные" : ""}">
+      <span class="dc-val">${d.oee == null ? "-" : Math.round(d.oee * 100) + "%"}</span>
       <span class="dc-bar" style="height:${(d.oee || 0) * 100}%"></span>
       <span class="dc-date">${esc(dayLabel(d.date, { day: "numeric", month: "short" }))}</span>
     </button>`).join("");
@@ -137,10 +137,10 @@ function renderDayCards(days) {
       `<span>${chip(c)} <b>${fmtMin(m)} мин</b></span>`).join("");
     const rows = d.shifts.map((s) => `
       <tr class="row" data-id="${esc(s.shift_id)}">
-        <td><b>${esc(s.shift_id)}</b> · ${esc(s.machine_id)}<div class="hint">${esc(s.product)}, ${hhmm(s.start)}–${hhmm(s.end)}</div></td>
+        <td><b>${esc(s.shift_id)}</b> · ${esc(s.machine_id)}<div class="hint">${esc(s.product)}, ${hhmm(s.start)}-${hhmm(s.end)}</div></td>
         <td class="num"><b>${pct(s.oee, 0)}</b></td>
         <td class="num hide-sm">${num(s.good)} / ${num(s.target_good)}</td>
-        <td class="num">${s.shortfall ? `<span style="color:var(--bad)">−${num(s.shortfall)}</span>` : "0"}</td>
+        <td class="num">${s.shortfall ? `<span style="color:var(--bad)">-${num(s.shortfall)}</span>` : "0"}</td>
         <td class="num hide-sm">${fmtMin(s.stop_minutes)} мин${s.pending_stops ? ` <span class="flag">уточнить: ${s.pending_stops}</span>` : ""}</td>
       </tr>`).join("");
     const dayName = dayLabel(d.date, { weekday: "long", day: "numeric", month: "long" });
@@ -150,12 +150,12 @@ function renderDayCards(days) {
         <h2>${esc(dayName[0].toUpperCase() + dayName.slice(1))}</h2>
         <span class="hint">${d.shifts.length} ${plural(d.shifts.length, "смена", "смены", "смен")}</span>
       </div>
-      ${d.incomplete_data ? '<div class="warn">В одной из смен терялась связь со станком — данные неполные.</div>' : ""}
+      ${d.incomplete_data ? '<div class="warn">В одной из смен терялась связь со станком - данные неполные.</div>' : ""}
       <div class="day-kpis">
         <div><span>OEE за день</span><b>${pct(d.oee)}</b></div>
         <div><span>План годных</span><b>${num(d.target_good)}</b></div>
         <div><span>Факт годных</span><b>${num(d.good)}</b></div>
-        <div class="${d.shortfall ? "bad" : ""}"><span>Недовыпуск</span><b>${d.shortfall ? "−" + num(d.shortfall) : "0"}</b></div>
+        <div class="${d.shortfall ? "bad" : ""}"><span>Недовыпуск</span><b>${d.shortfall ? "-" + num(d.shortfall) : "0"}</b></div>
         <div><span>Простой</span><b>${fmtMin(d.stop_minutes)} мин</b></div>
       </div>
       <div class="src-label">Простой по причинам${d.pending_stops ? ` · <span class="flag">ждут уточнения: ${d.pending_stops}</span>` : ""}</div>
@@ -195,13 +195,13 @@ async function loadShift(id) {
 
 /* ===================== экран смены =====================
  * Данные: GET /api/shifts/{id} → app/oee.py, compute(). Поля ответа и их источники:
- *   r.time   — минуты по состояниям станка: Σ длительностей RUN / STOP / BREAK / NO_SIGNAL
+ *   r.time   - минуты по состояниям станка: Σ длительностей RUN / STOP / BREAK / NO_SIGNAL
  *              из таблицы states, обрезанных границами смены (shifts.start … shifts.end);
  *              planned_minutes = shifts.planned_seconds / 60 (перерыв уже вычтен).
- *   r.output — выпуск: produced и rejected из таблицы quality (сводка ОТК),
- *              good = produced − rejected, target_good = shifts.target_good,
- *              shortfall = max(0, target_good − good), ideal_piece_s = ideal_cycle_s / active_cavities.
- *   r.oee    — доступность, производительность, качество и OEE (формулы — в renderShift ниже).
+ *   r.output - выпуск: produced и rejected из таблицы quality (сводка ОТК),
+ *              good = produced - rejected, target_good = shifts.target_good,
+ *              shortfall = max(0, target_good - good), ideal_piece_s = ideal_cycle_s / active_cavities.
+ *   r.oee    - доступность, производительность, качество и OEE (формулы - в renderShift ниже).
  */
 function renderShift(r) {
   const o = r.output, k = r.oee, t = r.time, sh = r.shift;
@@ -209,10 +209,10 @@ function renderShift(r) {
     (r.in_progress ? `<div class="warn">Смена идёт: данные на ${hhmm(r.as_of)}, план пересчитан на прошедшее время.</div>` : "");
 
   $("shiftTitle").textContent = `Смена ${sh.shift_id}, станок ${sh.machine_id}`;
-  $("shiftWhen").textContent = `${sh.product}, ${longDate(sh.start)}, ${hhmm(sh.start)}–${hhmm(sh.end)}`;
+  $("shiftWhen").textContent = `${sh.product}, ${longDate(sh.start)}, ${hhmm(sh.start)}-${hhmm(sh.end)}`;
 
-  // План / факт. План — shifts.target_good; факт — годные = quality.produced − quality.rejected;
-  // недовыпуск = план − факт; «план выполнен на» = факт / план.
+  // План / факт. План - shifts.target_good; факт - годные = quality.produced - quality.rejected;
+  // недовыпуск = план - факт; «план выполнен на» = факт / план.
   $("kTarget").textContent = num(o.target_good);
   $("kGood").textContent = num(o.good);
   // Если план перевыполнен, вместо недовыпуска показываем, сколько сделано сверх плана.
@@ -225,11 +225,11 @@ function renderShift(r) {
   $("attainText").textContent = `план выполнен на ${pct(o.plan_attainment)}`;
 
   // OEE и составляющие (S01: 88,89 % × 90 % × 95 % = 76 %):
-  //   доступность        = RUN / (RUN + STOP)                         — states;
-  //   производительность = выпуск × идеальное время изделия / RUN    — quality, shifts, states;
-  //   качество           = годные / выпуск                            — quality;
+  //   доступность        = RUN / (RUN + STOP)                         - states;
+  //   производительность = выпуск × идеальное время изделия / RUN    - quality, shifts, states;
+  //   качество           = годные / выпуск                            - quality;
   //   OEE                = доступность × производительность × качество.
-  $("kOee").textContent = k.oee == null ? "—" : pct(k.oee, 0).replace(" ", " ");
+  $("kOee").textContent = k.oee == null ? "-" : pct(k.oee, 0).replace(" ", " ");
   $("kA").textContent = pct(k.availability);
   $("kP").textContent = pct(k.performance);
   $("kQ").textContent = pct(k.quality);
@@ -250,13 +250,13 @@ function renderShift(r) {
   }
 }
 
-/* «Куда ушёл выпуск» — лента от 0 до теоретического максимума, потери в изделиях
+/* «Куда ушёл выпуск» - лента от 0 до теоретического максимума, потери в изделиях
  * (r.losses_pieces, считает oee.compute):
  *   теоретический максимум = плановое время / идеальное время изделия   (S01: 27 000 с / 15 с = 1 800);
  *   остановки   = Σ STOP (states) / идеальное время изделия             (S01: 3 000 / 15 = 200),
- *                 по причинам — r.downtime_by_category[].pieces (поломка 120, ожидание сырья 80);
+ *                 по причинам - r.downtime_by_category[].pieces (поломка 120, ожидание сырья 80);
  *   нет данных  = (NO_SIGNAL + непокрытое журналом время) / идеальное время изделия;
- *   медленные циклы = RUN / идеальное время изделия − выпуск             (S01: 1 600 − 1 440 = 160);
+ *   медленные циклы = RUN / идеальное время изделия - выпуск             (S01: 1 600 - 1 440 = 160);
  *   брак        = quality.rejected                                       (S01: 72).
  * Годные + все потери = теоретический максимум, поэтому лента всегда заполнена ровно до конца.
  */
@@ -273,27 +273,27 @@ function renderLosses(r) {
       cls: "", color: CAT[c.category]?.color, why: `${fmtMin(c.minutes)} мин простоя` })),
   ].filter((p) => p.v >= 0.5);
 
-  // Лента: ширина каждого куска — его доля от теоретического максимума. Вертикаль — план.
+  // Лента: ширина каждого куска - его доля от теоретического максимума. Вертикаль - план.
   const plan = Math.min(100, (o.target_good / max) * 100);
   $("lossTape").innerHTML = parts.map((p) =>
     `<i class="${p.cls}" style="flex:${p.v} 0 0;${p.cls ? "" : "background:" + p.color}" title="${esc(p.name)}: ${num(p.v)} изд."></i>`).join("") +
     `<div class="tape-plan${plan > 75 ? " flip" : ""}" style="left:${plan}%"><span>план ${num(o.target_good)}</span></div>`;
   $("lossTape").setAttribute("aria-label", parts.map((p) => `${p.name} ${num(p.v)}`).join(", "));
-  $("lossesHint").textContent = `в изделиях; максимум за плановое время — ${num(max)}`;
+  $("lossesHint").textContent = `в изделиях; максимум за плановое время - ${num(max)}`;
 
   $("lossList").innerHTML = parts.map((p) => `
     <div class="loss"><span class="name"><i class="sw" style="background:${p.color}"></i>${esc(p.name)}</span>
-      <span class="pcs">${p.key === "good" ? "" : "−"}${num(p.v)}</span><span class="why">${esc(p.why)}</span></div>`).join("");
+      <span class="pcs">${p.key === "good" ? "" : "-"}${num(p.v)}</span><span class="why">${esc(p.why)}</span></div>`).join("");
 
   $("insight").innerHTML = insightText(r, stopCats);
 }
 
 /* ===================== что, если =====================
- * Данные: r.whatif ← app/whatif.py, build(). base — исходные числа модели, levers — рычаги потерь
- * (минуты остановок по причинам, доля устранённых замедлений и брака), routes — пути к плану.
+ * Данные: r.whatif ← app/whatif.py, build(). base - исходные числа модели, levers - рычаги потерь
+ * (минуты остановок по причинам, доля устранённых замедлений и брака), routes - пути к плану.
  * Формулы те же, что на сервере (и что в OEE), только с «исправленными» исходными числами:
- *   работа' = работа + возвращённые минуты; P' = P + (1 − P) × s; брак' = брак × (1 − b);
- *   годные' = работа' × 60 / идеальное время изделия × P' × (1 − брак');  OEE' = работа' / (работа + остановки) × P' × (1 − брак').
+ *   работа' = работа + возвращённые минуты; P' = P + (1 - P) × s; брак' = брак × (1 - b);
+ *   годные' = работа' × 60 / идеальное время изделия × P' × (1 - брак');  OEE' = работа' / (работа + остановки) × P' × (1 - брак').
  * Без изменений получаются ровно фактические числа (S01: 1 368 годных, OEE 76 %). */
 let wi = null, wiShift = null, wiAmounts = {}, wiRoute = null;
 let wiPendingRoute = new URLSearchParams(location.search).get("route");
@@ -308,10 +308,10 @@ function wiSimulate(a) {
 }
 
 function wiStepText(lv, amount) {
-  if (lv.kind === "stop") return amount >= lv.max ? `${lv.label.toLowerCase()} — убрать целиком (${fmtMin(lv.max)} мин)`
-                                                  : `${lv.label.toLowerCase()} — сократить на ${fmtMin(amount)} мин`;
-  if (lv.kind === "speed") return `медленные циклы — ускорить ${amount} %`;
-  return `брак — снизить на ${amount} %`;
+  if (lv.kind === "stop") return amount >= lv.max ? `${lv.label.toLowerCase()} - убрать целиком (${fmtMin(lv.max)} мин)`
+                                                  : `${lv.label.toLowerCase()} - сократить на ${fmtMin(amount)} мин`;
+  if (lv.kind === "speed") return `медленные циклы - ускорить ${amount} %`;
+  return `брак - снизить на ${amount} %`;
 }
 
 function renderWhatif(r) {
@@ -340,9 +340,9 @@ function renderWhatif(r) {
   } else if (!wi.reachable) {
     const ns = r.time.no_signal_minutes;
     routes = `<p class="wi-note attn">Даже без всех потерь план недостижим: максимум ${num(wi.best_good)} годных из ${num(wi.target)}.` +
-      (ns ? ` ${fmtMin(ns)} мин станок был без связи — что происходило в это время, неизвестно; сначала нужно восстановить данные.` : "") + `</p>`;
+      (ns ? ` ${fmtMin(ns)} мин станок был без связи - что происходило в это время, неизвестно; сначала нужно восстановить данные.` : "") + `</p>`;
   } else {
-    routes = `<div class="wi-routes-head">${wi.routes.length > 1 ? "Пути" : "Путь"} к плану — нажмите, чтобы примерить:</div>` +
+    routes = `<div class="wi-routes-head">${wi.routes.length > 1 ? "Пути" : "Путь"} к плану - нажмите, чтобы примерить:</div>` +
       wi.routes.map((rt, i) => `<button type="button" class="wi-route" data-i="${i}">
         <b>${esc(rt.title)}</b><span>${rt.steps.map((st) => esc(wiStepText(byId[st.id], st.amount))).join("; ")}</span></button>`).join("");
   }
@@ -374,7 +374,7 @@ function updateWhatif() {
       <span style="left:${Math.min(100, target / max * 100)}%"></span></div>`;
   $("wiLevers").querySelectorAll("output").forEach((out) => {
     const lv = wi.levers.find((x) => x.id === out.dataset.for), v = wiAmounts[lv.id] || 0;
-    out.textContent = !v ? "—" : lv.kind === "stop" ? `−${fmtMin(v)} мин` : `−${v} %`;
+    out.textContent = !v ? "-" : lv.kind === "stop" ? `-${fmtMin(v)} мин` : `-${v} %`;
   });
   $("wiRoutes").querySelectorAll(".wi-route").forEach((b) => b.classList.toggle("active", Number(b.dataset.i) === wiRoute));
 }
@@ -396,13 +396,13 @@ function insightText(r, stopCats) {
   let text = o.shortfall
     ? `План не выполнен на <b>${num(o.shortfall)} ${plural(Math.round(o.shortfall), "изделие", "изделия", "изделий")}</b>. `
     : `План выполнен: ${num(o.good)} годных при плане ${num(o.target_good)}. `;
-  if (topV >= 0.5) text += `Больше всего выпуска забрали <b>${topName} — ${num(topV)} ${plural(Math.round(topV), "изделие", "изделия", "изделий")}</b>`;
+  if (topV >= 0.5) text += `Больше всего выпуска забрали <b>${topName} - ${num(topV)} ${plural(Math.round(topV), "изделие", "изделия", "изделий")}</b>`;
   if (topName === "остановки" && stopCats.length) {
     text += ` (${stopCats.map((c) => `${c.label.toLowerCase()} ${num(c.pieces)}`).join(", ")}).`;
     const worst = [...r.stops].sort((a, b) => b.minutes - a.minutes)[0];
     if (worst) {
       const pcs = worst.minutes * 60 / o.ideal_piece_s;
-      text += ` Самая дорогая остановка — ${hhmm(worst.start)}–${hhmm(worst.end)}: ${fmtMin(worst.minutes)} мин, это около ${num(pcs)} ${plural(Math.round(pcs), "изделия", "изделий", "изделий")}.`;
+      text += ` Самая дорогая остановка - ${hhmm(worst.start)}-${hhmm(worst.end)}: ${fmtMin(worst.minutes)} мин, это около ${num(pcs)} ${plural(Math.round(pcs), "изделия", "изделий", "изделий")}.`;
     }
     const recoverable = L.downtime * (k.performance || 0) * (k.quality || 0);
     if (o.shortfall && recoverable >= o.shortfall) text += " Без остановок план был бы выполнен.";
@@ -412,12 +412,12 @@ function insightText(r, stopCats) {
   return text;
 }
 
-/* Хронология: каждый отрезок — строка таблицы states (start, end, state); ширина — доля смены. */
+/* Хронология: каждый отрезок - строка таблицы states (start, end, state); ширина - доля смены. */
 function renderTimeline(el, r, interactive) {
   const s0 = Date.parse(r.shift.start), s1 = Date.parse(r.shift.end), span = s1 - s0;
   const segs = r.timeline.map((seg) => {
     const a = Math.max(0, Date.parse(seg.start) - s0), b = Math.min(span, Date.parse(seg.end) - s0);
-    const title = `${hhmm(seg.start)}–${hhmm(seg.end)} · ${fmtMin(seg.seconds / 60)} мин`;
+    const title = `${hhmm(seg.start)}-${hhmm(seg.end)} · ${fmtMin(seg.seconds / 60)} мин`;
     const sel = seg.record_id === openStopId ? " selected" : "";
     return `<div class="seg st-${seg.state}${sel}" data-id="${esc(seg.record_id)}" title="${esc(title)}"
       style="left:${(a / span) * 100}%;width:${((b - a) / span) * 100}%"></div>`;
@@ -433,16 +433,16 @@ function renderTimeline(el, r, interactive) {
   if (interactive) el.querySelectorAll(".seg.st-STOP").forEach((n) => n.addEventListener("click", () => openStop(n.dataset.id)));
 }
 
-/* Таблица остановок: строки states с state = 'STOP'. Минуты — по границам STOP (не по заметке).
- * Причина: последняя запись stop_decisions (решение мастера), если её нет — stop_analysis (вывод ИИ),
- * а если ИИ просит уточнить — «Требует уточнения». См. oee.effective_category(). */
+/* Таблица остановок: строки states с state = 'STOP'. Минуты - по границам STOP (не по заметке).
+ * Причина: последняя запись stop_decisions (решение мастера), если её нет - stop_analysis (вывод ИИ),
+ * а если ИИ просит уточнить - «Требует уточнения». См. oee.effective_category(). */
 function renderStops(r) {
   const total = r.stops.reduce((a, s) => a + s.minutes, 0);
   $("stopsTotal").textContent = r.stops.length
     ? `${r.stops.length} ${plural(r.stops.length, "остановка", "остановки", "остановок")}, ${fmtMin(total)} мин` : "";
   $("stopsBody").innerHTML = r.stops.map((s) => `
     <tr class="row" data-id="${esc(s.record_id)}">
-      <td>${hhmm(s.start)}–${hhmm(s.end)}</td>
+      <td>${hhmm(s.start)}-${hhmm(s.end)}</td>
       <td class="num"><b>${fmtMin(s.minutes)}</b></td>
       <td>${chip(s.category, s.category_source)}</td>
       <td class="num"><span class="link">Разобрать</span></td>
@@ -464,9 +464,9 @@ function renderCategories(r) {
     `<div class="cat-row total"><span>Всего простоя</span><span></span><b>${fmtMin(total)} мин</b></div>`;
 }
 
-/* Длительность циклов: каждая палочка — строка таблицы cycles (end, duration_s).
+/* Длительность циклов: каждая палочка - строка таблицы cycles (end, duration_s).
  * Цикл замедленный, если duration_s > shifts.ideal_cycle_s × 1,05 (порог OEE_SLOW_CYCLE_FACTOR);
- * потерянное время = Σ (duration_s − ideal_cycle_s) по замедленным циклам. */
+ * потерянное время = Σ (duration_s - ideal_cycle_s) по замедленным циклам. */
 function renderCycles(r) {
   const pts = r.cycle_durations, sc = r.slow_cycles, ideal = r.shift.ideal_cycle_s;
   $("cyclesHint").textContent = pts.length
@@ -486,17 +486,17 @@ function renderCycles(r) {
     <line x1="0" x2="${W}" y1="${y(ideal)}" y2="${y(ideal)}" stroke="#1f2427" stroke-dasharray="6 4" stroke-width="1"/>
     <text x="4" y="${y(ideal) - 5}" font-size="12" fill="#1f2427" stroke="#fbfcfa" stroke-width="4" paint-order="stroke">идеальный цикл ${ideal} с</text></svg>`;
   $("slowSeries").innerHTML = sc.series.slice(0, 8).map((s) =>
-    `<span class="chip" style="--dot:var(--c-breakdown)">циклы ${s.from_cycle}–${s.to_cycle}: ${s.count} шт. по ~${fmtMin(s.avg_cycle_s)} с, −${fmtMin(s.lost_s / 60)} мин</span>`).join("") +
+    `<span class="chip" style="--dot:var(--c-breakdown)">циклы ${s.from_cycle}-${s.to_cycle}: ${s.count} шт. по ~${fmtMin(s.avg_cycle_s)} с, -${fmtMin(s.lost_s / 60)} мин</span>`).join("") +
     (sc.series.length > 8 ? `<span class="hint">и ещё ${sc.series.length - 8} серий</span>` : "");
 }
 
-/* «Как посчитан OEE»: те же формулы, что и выше, с подставленными числами смены — для проверки руками. */
+/* «Как посчитан OEE»: те же формулы, что и выше, с подставленными числами смены - для проверки руками. */
 function renderCalc(r) {
   const o = r.output, k = r.oee, t = r.time;
   const rows = [
     ["Длительность смены", "", `${fmtMin(t.shift_minutes)} мин`],
-    ["Плановое время", `смена − перерыв ${fmtMin(t.break_minutes)} мин`, `${fmtMin(t.planned_minutes)} мин`],
-    ["Время работы (RUN)", `плановое − остановки ${fmtMin(t.stop_minutes)} мин` + (t.no_signal_minutes ? ` − нет связи ${fmtMin(t.no_signal_minutes)} мин` : ""), `${fmtMin(t.run_minutes)} мин`],
+    ["Плановое время", `смена - перерыв ${fmtMin(t.break_minutes)} мин`, `${fmtMin(t.planned_minutes)} мин`],
+    ["Время работы (RUN)", `плановое - остановки ${fmtMin(t.stop_minutes)} мин` + (t.no_signal_minutes ? ` - нет связи ${fmtMin(t.no_signal_minutes)} мин` : ""), `${fmtMin(t.run_minutes)} мин`],
     ["Доступность", `${fmtMin(t.run_minutes)} / ${fmtMin(t.run_minutes + t.stop_minutes)}`, pct(k.availability, 2)],
     ["Идеальное время на изделие", `цикл ${r.shift.ideal_cycle_s} с / ${r.shift.active_cavities} гнезда`, `${fmtMin(o.ideal_piece_s)} с`],
     ["Производительность", `${num(o.produced)} × ${fmtMin(o.ideal_piece_s)} с / ${num(t.run_minutes * 60)} с`, pct(k.performance, 2)],
@@ -504,11 +504,11 @@ function renderCalc(r) {
     ["OEE", "доступность × производительность × качество", pct(k.oee, 2)],
     ["Теоретический максимум", `${num(t.planned_minutes * 60)} с / ${fmtMin(o.ideal_piece_s)} с`, `${num(o.theoretical_max)} изд.`],
     ["Проверка OEE", `годные / теор. максимум = ${num(o.good)} / ${num(o.theoretical_max)}`, pct(o.good / o.theoretical_max, 2)],
-    ["Недовыпуск", `план ${num(o.target_good)} − факт ${num(o.good)}`, `${num(o.shortfall)} изд.`],
+    ["Недовыпуск", `план ${num(o.target_good)} - факт ${num(o.good)}`, `${num(o.shortfall)} изд.`],
   ];
   if (t.coverage != null && t.coverage < 0.999) rows.splice(3, 0, ["Покрытие данными", "(работа + остановки) / плановое время", pct(t.coverage)]);
   $("calcBody").innerHTML = `<table>${rows.map(([a, f, v]) => `<tr><td>${a}<div class="formula">${f}</div></td><td>${v}</td></tr>`).join("")}</table>
-    <p class="hint">Минуты простоя берутся по границам STOP. Интервалы «нет связи» не считаются ни работой, ни простоем — они показаны отдельно как покрытие данными.</p>`;
+    <p class="hint">Минуты простоя берутся по границам STOP. Интервалы «нет связи» не считаются ни работой, ни простоем - они показаны отдельно как покрытие данными.</p>`;
 }
 
 /* ===================== карточка остановки ===================== */
@@ -535,11 +535,11 @@ function aiLine(p) {
   return `ИИ: ${esc(p.label_ru.toLowerCase())}, ${Math.round(p.confidence * 100)}%${cues}`;
 }
 
-/* Карточка остановки. Исходные записи: сообщение станка — таблица messages (время внутри STOP),
- * заметка мастера — таблица notes (интервал пересекается со STOP), см. app/matching.py.
- * Вывод ИИ — таблица stop_analysis (app/analysis.py), история решений — stop_decisions. */
+/* Карточка остановки. Исходные записи: сообщение станка - таблица messages (время внутри STOP),
+ * заметка мастера - таблица notes (интервал пересекается со STOP), см. app/matching.py.
+ * Вывод ИИ - таблица stop_analysis (app/analysis.py), история решений - stop_decisions. */
 async function fillDrawer(s, resetChoice) {
-  $("dTime").textContent = `${hhmm(s.start)} – ${hhmm(s.end)}`;
+  $("dTime").textContent = `${hhmm(s.start)} - ${hhmm(s.end)}`;
   $("dMinutes").textContent = fmtMin(s.minutes);
   // Цена остановки в изделиях: минуты простоя / идеальное время изделия (как в ленте потерь).
   $("dPieces").textContent = report ? `≈ ${num(s.minutes * 60 / report.output.ideal_piece_s)} изд. недоделано` : "";
@@ -548,7 +548,7 @@ async function fillDrawer(s, resetChoice) {
     ? s.messages.map((m) => `${esc(m.message)}<span class="meta">${hhmm(m.time)}:${m.time.slice(17, 19)} · ${esc(m.record_id)}</span>`).join("")
     : '<span class="hint">Сообщения станка нет</span>';
   $("dNote").innerHTML = s.notes.length
-    ? s.notes.map((n) => `${esc(n.comment)}<span class="meta">${hhmm(n.start)}–${hhmm(n.end)} · ${esc(n.record_id)}</span>`).join("")
+    ? s.notes.map((n) => `${esc(n.comment)}<span class="meta">${hhmm(n.start)}-${hhmm(n.end)} · ${esc(n.record_id)}</span>`).join("")
     : '<span class="hint">Заметки мастера нет</span>';
   $("dMsgAi").innerHTML = aiLine(details.machine);
   $("dNoteAi").innerHTML = aiLine(details.master);
@@ -569,8 +569,8 @@ async function fillDrawer(s, resetChoice) {
   renderCatButtons(s);
   const hist = await api(`/api/stops/${encodeURIComponent(s.record_id)}/decisions`);
   $("dHistory").innerHTML = hist.length
-    ? hist.map((h) => `<li>${new Date(h.decided_at).toLocaleString("ru-RU")} — ${esc(h.decided_by)}: <b>${esc(CAT[h.category].label)}</b>${h.comment ? " · " + esc(h.comment) : ""}</li>`).join("")
-    : "<li>Решений ещё не было — действует вывод ИИ.</li>";
+    ? hist.map((h) => `<li>${new Date(h.decided_at).toLocaleString("ru-RU")} - ${esc(h.decided_by)}: <b>${esc(CAT[h.category].label)}</b>${h.comment ? " · " + esc(h.comment) : ""}</li>`).join("")
+    : "<li>Решений ещё не было - действует вывод ИИ.</li>";
 }
 
 function renderCatButtons(s) {
@@ -646,7 +646,7 @@ function scheduleRefresh(shiftId) {
 }
 
 /* Живой поток: тот же отчёт по смене (GET /api/shifts/{id}), но для незавершённой смены
- * план и плановое время пересчитаны на прошедшее время, а качество — предварительное,
+ * план и плановое время пересчитаны на прошедшее время, а качество - предварительное,
  * пока не пришла сводка ОТК (событие quality → таблица quality). */
 function renderLive(r) {
   $("liveTitle").textContent = `${r.shift.shift_id} · ${r.shift.machine_id}`;
@@ -690,14 +690,14 @@ $("importForm").addEventListener("submit", async (e) => {
     const r = await api("/api/import", { method: "POST", body: fd });
     $("importResult").textContent =
       `Загружено строк: ${Object.entries(r.rows).map(([k, v]) => `${k} ${v}`).join(", ") || "0"}\n` +
-      `Смены: ${r.shifts.join(", ") || "—"}\n` +
+      `Смены: ${r.shifts.join(", ") || "-"}\n` +
       (r.skipped.length ? `Пропущены файлы: ${r.skipped.join(", ")}\n` : "") +
       (r.errors.length ? `Ошибки:\n${r.errors.join("\n")}` : "Ошибок нет.");
     await loadShiftList(r.shifts[0]);
   } catch (err) { $("importResult").textContent = "Ошибка: " + err.message; }
 });
 
-// Прямые ссылки: ?shift=S04&stop=S04-D2 открывает карточку остановки, ?tab=days — сводку по дням.
+// Прямые ссылки: ?shift=S04&stop=S04-D2 открывает карточку остановки, ?tab=days - сводку по дням.
 // Параметры читаем до загрузки: loadShift переписывает адрес на ?shift=….
 const q = new URLSearchParams(location.search);
 loadShiftList().then(() => {
@@ -713,7 +713,7 @@ if (TV) {
   };
   tick(); setInterval(tick, 1000);
   setInterval(() => { if (currentShift) loadShift(currentShift); }, 30000);
-  // Без ?shift= — показать последнюю живую смену, если она есть.
+  // Без ?shift= - показать последнюю живую смену, если она есть.
   if (!q.get("shift")) api("/api/shifts").then((list) => {
     const live = list.filter((s) => s.source === "live").sort((a, b) => b.start.localeCompare(a.start))[0];
     if (live) loadShift(live.shift_id);
