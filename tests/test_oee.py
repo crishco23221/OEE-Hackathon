@@ -172,3 +172,31 @@ def test_daily_summary(client):
     only = client.get("/api/days?machine_id=TPA-01").json()
     assert all(s["machine_id"] == "TPA-01" for d in only["days"] for s in d["shifts"])
     assert only["days"][0]["oee"] == pytest.approx(0.76)   # день из одной смены = OEE смены
+
+
+def test_shift_without_output_data_and_impossible_speed(client):
+    """Неполные данные: нет ни циклов, ни сводки ОТК - выпуск неизвестен, а не «медленная работа».
+    Выпуск выше идеального - предупреждение о данных вместо молчаливых 110 %."""
+    A = {"X-Role": "admin"}
+    shifts = ("machine_id,shift_id,product,start,end,planned_seconds,ideal_cycle_s,active_cavities,target_good\n"
+              "TPA-09,Z1,Корпус,2026-12-01T07:30:00+05:00,2026-12-01T09:30:00+05:00,7200,30,2,400\n"
+              "TPA-09,Z2,Корпус,2026-12-01T10:00:00+05:00,2026-12-01T11:00:00+05:00,3600,30,2,200\n")
+    states = ("machine_id,shift_id,record_id,start,end,state\n"
+              "TPA-09,Z1,Z1-R0,2026-12-01T07:30:00+05:00,2026-12-01T09:00:00+05:00,RUN\n"
+              "TPA-09,Z1,Z1-D0,2026-12-01T09:00:00+05:00,2026-12-01T09:30:00+05:00,STOP\n"
+              "TPA-09,Z2,Z2-R0,2026-12-01T10:00:00+05:00,2026-12-01T11:00:00+05:00,RUN\n")
+    quality = "machine_id,shift_id,scope,produced,rejected\nTPA-09,Z2,whole_shift,264,4\n"   # максимум - 240
+    r = client.post("/api/import", headers=A, files=[("files", ("shifts.csv", shifts.encode(), "text/csv")),
+                                                     ("files", ("states.csv", states.encode(), "text/csv")),
+                                                     ("files", ("quality.csv", quality.encode(), "text/csv"))]).json()
+    assert r["errors"] == []
+
+    z1 = client.get("/api/shifts/Z1").json()
+    assert z1["output"]["no_output_data"] and z1["oee"]["performance"] is None and z1["oee"]["oee"] is None
+    assert z1["losses_pieces"]["speed"] == 0 and z1["whatif"] is None
+    assert any("Нет данных о выпуске" in w for w in z1["warnings"])
+    assert client.get("/api/shifts/Z1/export.xlsx").status_code == 200
+
+    z2 = client.get("/api/shifts/Z2").json()
+    assert z2["oee"]["performance"] == pytest.approx(1.1)
+    assert any("Производительность 110%" in w for w in z2["warnings"])

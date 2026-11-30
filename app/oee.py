@@ -122,13 +122,22 @@ def compute(data: ShiftData, as_of: datetime | None = None) -> dict:
     else:
         produced, rejected = cycles_produced, 0
         quality_final = False
-        warnings.append("Сводка ОТК ещё не поступила: брак не учтён, качество предварительное.")
+        if data.cycles:
+            warnings.append("Сводка ОТК ещё не поступила: брак не учтён, качество предварительное.")
+    # Нет ни циклов, ни сводки ОТК: выпуск неизвестен, а не равен нулю. Не выдаём это за «медленную работу».
+    no_output_data = not q and not data.cycles
+    if no_output_data:
+        warnings.append("Нет данных о выпуске: станок не передал ни одного цикла и сводки ОТК нет. "
+                        "Время работы и остановки показаны, производительность, качество и OEE посчитать нельзя.")
     good = produced - rejected
 
     ideal_piece_s = shift["ideal_cycle_s"] / shift["active_cavities"]
     availability = _ratio(run_s, observed_s)
-    performance = _ratio(produced * ideal_piece_s, run_s)
+    performance = None if no_output_data else _ratio(produced * ideal_piece_s, run_s)
     quality = _ratio(good, produced)
+    if performance is not None and performance > 1.02:
+        warnings.append(f"Производительность {performance:.0%} - выпуск больше, чем возможно при идеальном цикле. "
+                        "Проверьте идеальный цикл и число гнёзд в задании или сводку ОТК.")
     oee = availability * performance * quality if None not in (availability, performance, quality) else None
 
     theoretical_max = planned_s / ideal_piece_s
@@ -173,8 +182,8 @@ def compute(data: ShiftData, as_of: datetime | None = None) -> dict:
     # --- разбор «почему не выполнили план»: потери в штуках от теоретического максимума
     losses = {
         "downtime": stop_s / ideal_piece_s,
-        "no_data": missing_s / ideal_piece_s,
-        "speed": run_s / ideal_piece_s - produced,
+        "no_data": (missing_s + (run_s if no_output_data else 0)) / ideal_piece_s,
+        "speed": 0.0 if no_output_data else run_s / ideal_piece_s - produced,
         "quality": rejected,
     }
 
@@ -205,6 +214,7 @@ def compute(data: ShiftData, as_of: datetime | None = None) -> dict:
             "ideal_piece_s": ideal_piece_s,
             "cycles_count": len(data.cycles),
             "cycles_produced": cycles_produced,
+            "no_output_data": no_output_data,
         },
         "oee": {"availability": availability, "performance": performance,
                 "quality": quality, "oee": oee},

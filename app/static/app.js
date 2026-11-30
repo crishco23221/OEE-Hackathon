@@ -268,7 +268,8 @@ function renderLosses(r) {
     { key: "quality", name: "Брак", v: L.quality, cls: "defect", color: "var(--stop)", why: "по сводке ОТК" },
     { key: "speed", name: "Медленные циклы", v: L.speed, cls: "slow", color: "#e39b8f",
       why: r.slow_cycles.count ? `${num(r.slow_cycles.count)} ${plural(r.slow_cycles.count, "цикл", "цикла", "циклов")} дольше ${r.shift.ideal_cycle_s} с` : "станок работал медленнее идеала" },
-    { key: "no_data", name: "Нет данных", v: L.no_data, cls: "nodata", color: "#7e8a90", why: "связь со станком терялась" },
+    { key: "no_data", name: "Нет данных", v: L.no_data, cls: "nodata", color: "#7e8a90",
+      why: o.no_output_data ? "выпуск неизвестен: нет циклов и сводки ОТК" : "связь со станком терялась" },
     ...stopCats.map((c) => ({ key: "stop-" + c.category, name: "Остановки: " + c.label.toLowerCase(), v: c.pieces,
       cls: "", color: CAT[c.category]?.color, why: `${fmtMin(c.minutes)} мин простоя` })),
   ].filter((p) => p.v >= 0.5);
@@ -389,6 +390,8 @@ $("wiReset").addEventListener("click", () => {
  * (если бы станок в это время работал так же, как в остальное время смены). */
 function insightText(r, stopCats) {
   const o = r.output, L = r.losses_pieces, k = r.oee;
+  if (o.no_output_data) return `<b>Нет данных о выпуске</b>: станок не передал ни одного цикла, сводки ОТК нет. ` +
+    `Работа и остановки показаны по журналу состояний, а выпуск и OEE появятся, когда придут данные.`;
   const losses = [
     ["остановки", L.downtime], ["медленные циклы", L.speed], ["брак", L.quality], ["потеря связи", L.no_data],
   ].sort((a, b) => b[1] - a[1]);
@@ -422,11 +425,13 @@ function renderTimeline(el, r, interactive) {
     return `<div class="seg st-${seg.state}${sel}" data-id="${esc(seg.record_id)}" title="${esc(title)}"
       style="left:${(a / span) * 100}%;width:${((b - a) / span) * 100}%"></div>`;
   }).join("");
+  // Подписи - каждый целый час местного времени смены. Ночная смена переходит через полночь (23:00, 00:00, 01:00),
+  // а смена, начатая не ровно в час (07:30), получает первую подпись в 08:00.
   let ticks = "";
-  for (let t = s0; t <= s1; t += 3600e3) {
-    const lbl = r.shift.start.slice(11, 13) * 1 + Math.round((t - s0) / 3600e3);
-    const odd = Math.round((t - s0) / 3600e3) % 2 ? " odd" : "";
-    ticks += `<span class="tick${odd}" style="left:${((t - s0) / span) * 100}%">${String(lbl).padStart(2, "0")}:00</span>`;
+  const h0 = Number(r.shift.start.slice(11, 13)), m0 = Number(r.shift.start.slice(14, 16));
+  for (let t = s0 + ((60 - m0) % 60) * 60e3, i = 0; t <= s1; t += 3600e3, i++) {
+    const lbl = (h0 + (m0 ? 1 : 0) + i) % 24;
+    ticks += `<span class="tick${i % 2 ? " odd" : ""}" style="left:${((t - s0) / span) * 100}%">${String(lbl).padStart(2, "0")}:00</span>`;
   }
   el.style.overflow = "visible";
   el.innerHTML = segs + ticks;
