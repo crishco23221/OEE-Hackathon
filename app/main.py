@@ -14,13 +14,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import config, db
 from .analysis import analyze_shift
 from .classifier import get_model
+from .export import period_workbook, shift_workbook
 from .importer import ORDER, decode_csv, import_directory, import_tables
 from .live import broker, ingest, sse_format
 from .oee import compute
@@ -131,6 +132,30 @@ def days(request: Request, machine_id: str | None = None) -> dict:
     """Сводка по дням: OEE, план/факт, простой по причинам; внутри — смены дня."""
     with _lock:
         return daily_summary(_conn(request), machine_id or None)
+
+
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+def _xlsx(body: bytes, filename: str) -> Response:
+    return Response(body, media_type=XLSX, headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+@app.get("/api/shifts/{shift_id}/export.xlsx")
+def shift_export(shift_id: str, request: Request) -> Response:
+    """Отчёт смены в Excel: итоги с формулами OEE, потери, остановки, медленные циклы."""
+    rep = shift_report(shift_id, request)
+    return _xlsx(shift_workbook(rep), f"oee_{re.sub(r'[^A-Za-z0-9_-]', '_', shift_id)}.xlsx")
+
+
+@app.get("/api/export.xlsx")
+def period_export(request: Request, machine_id: str | None = None) -> Response:
+    """Сводка за весь период в Excel: по дням, по сменам и все остановки."""
+    summary = days(request, machine_id)
+    ids = [s["shift_id"] for d in summary["days"] for s in d["shifts"]]
+    reports = [shift_report(sid, request) for sid in ids]
+    suffix = "_" + re.sub(r"[^A-Za-z0-9_-]", "_", machine_id) if machine_id else ""
+    return _xlsx(period_workbook(summary, reports), f"oee_period{suffix}.xlsx")
 
 
 class Decision(BaseModel):

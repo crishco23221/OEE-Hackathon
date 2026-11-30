@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Oswald:wght@500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css?v=7">
+  <link rel="stylesheet" href="/static/style.css?v=8">
 </head>
 <body>
 <header class="topbar">
@@ -47,6 +47,7 @@
       <div class="board-head">
         <h1 id="shiftTitle">—</h1>
         <span id="shiftWhen" class="board-when"></span>
+        <a class="board-export" id="exportShift" href="#" download>Скачать отчёт смены в Excel</a>
       </div>
       <div class="board-figures">
         <div class="fig fig-short"><span class="k" id="kShortLabel">Недовыпуск</span><span class="v" id="kShort">—</span><span class="u">изделий</span></div>
@@ -114,6 +115,7 @@
         <h2>OEE по дням</h2>
         <label class="picker days-filter">Станок
           <select id="daysMachine"><option value="">Все станки</option></select></label>
+        <a class="btn" id="exportDays" href="/api/export.xlsx" download>Скачать сводку в Excel</a>
       </div>
       <div id="daysChart" class="days-chart"></div>
     </section>
@@ -191,6 +193,6 @@
   <div class="history"><div class="src-label">История решений</div><ol id="dHistory"></ol></div>
 </aside>
 
-<script src="/static/app.js?v=9"></script>
+<script src="/static/app.js?v=10"></script>
 </body>
 </html>

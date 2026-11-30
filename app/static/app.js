@@ -98,6 +98,8 @@ const dayLabel = (d, opts) => new Date(d + "T00:00:00").toLocaleDateString("ru-R
 
 async function loadDays() {
   const machine = $("daysMachine").value;
+  // Выгрузка в Excel (app/export.py): листы «По дням», «Смены», «Остановки» с тем же фильтром по станку.
+  $("exportDays").href = "/api/export.xlsx" + (machine ? "?machine_id=" + encodeURIComponent(machine) : "");
   const r = await api("/api/days" + (machine ? "?machine_id=" + encodeURIComponent(machine) : ""));
   if ($("daysMachine").options.length === 1) {
     $("daysMachine").innerHTML += r.machines.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join("");
@@ -178,6 +180,8 @@ async function loadShift(id) {
   currentShift = id;
   if ($("shiftSelect").value !== id) $("shiftSelect").value = id;
   history.replaceState(null, "", "?shift=" + encodeURIComponent(id));
+  // Отчёт смены в Excel (app/export.py): итоги с формулами OEE, потери, остановки, медленные циклы.
+  $("exportShift").href = "/api/shifts/" + encodeURIComponent(id) + "/export.xlsx";
   report = await api("/api/shifts/" + encodeURIComponent(id));
   renderShift(report);
 }
